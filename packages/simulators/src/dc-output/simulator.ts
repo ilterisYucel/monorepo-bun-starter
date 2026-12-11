@@ -26,6 +26,8 @@ interface DcOutputState {
 
   pendingOn: boolean;
   pendingOff: boolean;
+  /** SANAL — kalibrasyon isteği (gerçek DC block map'i gelince düzeltilecek). */
+  calibrationRequest: number;
 }
 
 function defaultState(): DcOutputState {
@@ -43,6 +45,7 @@ function defaultState(): DcOutputState {
 
     pendingOn: false,
     pendingOff: false,
+    calibrationRequest: 0,
   };
 }
 
@@ -149,6 +152,7 @@ export class DcOutputSimulator implements ISimulator {
       case HOLDING.CURRENT_LIMIT:    return s.currentLimit;
       case HOLDING.OV_THRESHOLD:     return s.ovThreshold;
       case HOLDING.OC_THRESHOLD:     return s.ocThreshold;
+      case HOLDING.CALIBRATION_REQUEST: return s.calibrationRequest;
       default: return 0;
     }
   }
@@ -161,6 +165,7 @@ export class DcOutputSimulator implements ISimulator {
       case HOLDING.CURRENT_LIMIT:    s.currentLimit = value; break;
       case HOLDING.OV_THRESHOLD:     s.ovThreshold = value; break;
       case HOLDING.OC_THRESHOLD:     s.ocThreshold = value; break;
+      case HOLDING.CALIBRATION_REQUEST: s.calibrationRequest = value; break;
       default: break;
     }
   }

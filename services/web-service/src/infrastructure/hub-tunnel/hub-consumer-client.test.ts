@@ -53,3 +53,33 @@ describe("HubConsumerClient", () => {
   });
 
 });
+
+describe("HubConsumerClient — erişim zaman aşımı (stream slotu sızıntısı)", () => {
+  it("kaybolan yanıt AbortSignal ile iptal edilir (fetch sonsuza asılı kalmaz)", async () => {
+    const fetchImpl = ((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("access aborted")));
+      })) as unknown as typeof fetch;
+    const client = new HubConsumerClient({
+      baseUrl: "http://hub:5003",
+      token: "ct",
+      fetchImpl,
+      timeoutMs: 25,
+    });
+    await expect(
+      client.access({ peerId: "container-1", serviceId: "container-api", path: "/api/health" }),
+    ).rejects.toThrow("access aborted");
+  });
+
+  it("access isteği AbortSignal taşır (varsayılan 90 sn)", async () => {
+    let seen: AbortSignal | undefined;
+    const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seen = init?.signal ?? undefined;
+      return jsonResponse({ ok: true });
+    }) as unknown as typeof fetch;
+    const client = new HubConsumerClient({ baseUrl: "http://hub:5003", token: "ct", fetchImpl });
+    await client.access({ peerId: "p-1", serviceId: "s-1", path: "/api/health" });
+    expect(seen).toBeInstanceOf(AbortSignal);
+    expect(seen?.aborted).toBe(false);
+  });
+});

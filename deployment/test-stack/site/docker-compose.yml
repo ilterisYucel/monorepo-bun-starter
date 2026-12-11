@@ -19,7 +19,7 @@
 services:
   # ─────────────────────────────── SITE ─────────────────────────────────────
   hub-servis:
-    image: ${HUB_IMAGE:-ilterisyucel/zero-trust-application-channel-hub:1.0.0}
+    image: ${HUB_IMAGE:-ilterisyucel/zero-trust-application-channel-hub:1.2.1}
     container_name: test-site-hub-servis
     environment:
       PORT: "5003"
@@ -44,7 +44,7 @@ services:
   # Peer agent — saha SPA'sını hub'a opak servis olarak duyurur (agent demosu).
   # Erişim: hub /peers/demo-site-agent/services/site-ui/
   demo-site-agent:
-    image: ${AGENT_IMAGE:-ilterisyucel/zero-trust-application-channel-agent:1.0.0}
+    image: ${AGENT_IMAGE:-ilterisyucel/zero-trust-application-channel-agent:1.2.1}
     container_name: test-site-agent
     environment:
       HUB_URL: http://hub-servis:5003
@@ -138,6 +138,8 @@ services:
         condition: service_healthy
       site-timescaledb:
         condition: service_healthy
+    # Taze DB init yarışında ilk bağlantı ECONNREFUSED olabilir — servis ölmesin.
+    restart: unless-stopped
     networks:
       - site-network
       - demo-bridge
@@ -189,8 +191,11 @@ services:
       FIELD_INTERNAL_API_TOKEN: ${FIELD_INTERNAL_API_TOKEN:-}
       HUB_CONSUMER_URL: ${HUB_CONSUMER_URL:-http://hub-servis:5003}
       HUB_CONSUMER_TOKEN: ${HUB_CONSUMER_TOKEN:-dev-hub-consumer-token}
+      # Site extension parametreleri (gdPmsSite) — fail-fast, yoksa extension pasif.
+      SITE_PARAMS_PATH: /app/config-params/site-params.json
     volumes:
       - ./rules:/app/config:ro
+      - ./params:/app/config-params:ro
       - ../stack/site/device-configs:/app/config-site:ro
     depends_on:
       site-redis:
@@ -240,7 +245,7 @@ services:
       - "5002:5002"
     volumes:
       - ../stack/site/device-configs:/app/config-site:ro
-      - ./maneuvers:/app/maneuver-config:ro
+      - ../../../configs/maneuvers/site:/app/maneuver-config:ro
       - ../stack/site/topology.json:/app/config/topology.json:ro
     depends_on:
       site-redis:

@@ -1,0 +1,582 @@
+{
+  "maneuvers": [
+    {
+      "name": "fl01_start",
+      "label": "FL-01: Başlatma (EMS)",
+      "description": "Start koşulları (DC/AUX/HVAC/FSS) kural katmanında; BSC Start → 30036 Normal bekle (≤30 s, C9) → Close Contactors.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "CB-1",
+            "CB-2"
+          ],
+          "command": "close",
+          "label": "DC şalterleri kapat"
+        },
+        {
+          "deviceIds": [
+            "DC-1",
+            "DC-2"
+          ],
+          "command": "on",
+          "label": "DC çıkış ON"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "start",
+          "label": "BSC Start (40010=0x0002)"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "wait_normal",
+          "label": "BSC State = Normal bekle (30036=3, ≤30 s)"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "close_contactors",
+          "label": "Close Contactors (0x0005)"
+        }
+      ]
+    },
+    {
+      "name": "fl02_aux_loss",
+      "label": "FL-02: AUX kaybı",
+      "description": "AUX kaybı: DC şalter aç → tüm kontaktörler aç (0x0004); üst seviyeye bilgi kural katmanında.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "CB-1",
+            "CB-2"
+          ],
+          "command": "open",
+          "label": "DC şalter AÇ"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "open_contactors",
+          "label": "Open All Contactors (0x0004)"
+        }
+      ]
+    },
+    {
+      "name": "fl03_emergency_stop",
+      "label": "FL-03: Acil Durdurma (kuru kontak)",
+      "description": "Konteyner E-stop: BSC Emergency (0x0001) + DC şalter AÇ. (Kuru kontak sim'de yazımla temsil edilir.)",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "emergency",
+          "label": "BSC Emergency (0x0001)"
+        },
+        {
+          "deviceIds": [
+            "CB-1",
+            "CB-2"
+          ],
+          "command": "open",
+          "label": "DC şalter AÇ"
+        }
+      ]
+    },
+    {
+      "name": "fl05_tms_cooling_force",
+      "label": "FL-05: TMS Soğutmayı Zorla",
+      "description": "8 HVAC force_cool (eşik otomatikleri kural katmanında).",
+      "mode": "parallel",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "HVAC-1"
+          ],
+          "command": "force_cool"
+        },
+        {
+          "deviceIds": [
+            "HVAC-2"
+          ],
+          "command": "force_cool"
+        },
+        {
+          "deviceIds": [
+            "HVAC-3"
+          ],
+          "command": "force_cool"
+        },
+        {
+          "deviceIds": [
+            "HVAC-4"
+          ],
+          "command": "force_cool"
+        },
+        {
+          "deviceIds": [
+            "HVAC-5"
+          ],
+          "command": "force_cool"
+        },
+        {
+          "deviceIds": [
+            "HVAC-6"
+          ],
+          "command": "force_cool"
+        },
+        {
+          "deviceIds": [
+            "HVAC-7"
+          ],
+          "command": "force_cool"
+        },
+        {
+          "deviceIds": [
+            "HVAC-8"
+          ],
+          "command": "force_cool"
+        }
+      ]
+    },
+    {
+      "name": "fl05_tms_heating_force",
+      "label": "FL-05: TMS Isıtmayı Zorla",
+      "description": "8 HVAC force_heat (eşik otomatikleri kural katmanında).",
+      "mode": "parallel",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "HVAC-1"
+          ],
+          "command": "force_heat"
+        },
+        {
+          "deviceIds": [
+            "HVAC-2"
+          ],
+          "command": "force_heat"
+        },
+        {
+          "deviceIds": [
+            "HVAC-3"
+          ],
+          "command": "force_heat"
+        },
+        {
+          "deviceIds": [
+            "HVAC-4"
+          ],
+          "command": "force_heat"
+        },
+        {
+          "deviceIds": [
+            "HVAC-5"
+          ],
+          "command": "force_heat"
+        },
+        {
+          "deviceIds": [
+            "HVAC-6"
+          ],
+          "command": "force_heat"
+        },
+        {
+          "deviceIds": [
+            "HVAC-7"
+          ],
+          "command": "force_heat"
+        },
+        {
+          "deviceIds": [
+            "HVAC-8"
+          ],
+          "command": "force_heat"
+        }
+      ]
+    },
+    {
+      "name": "fl08_scf",
+      "label": "FL-08: DC kısa devre",
+      "description": "DC meter eşikleri kural katmanında; DC şalter AÇ → kontaktörler AÇ.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "CB-1",
+            "CB-2"
+          ],
+          "command": "open",
+          "label": "DC şalter AÇ"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "open_contactors",
+          "label": "Open All Contactors (0x0004)"
+        }
+      ]
+    },
+    {
+      "name": "fl10_maintenance_enter",
+      "label": "FL-10: Bakım Modu — Gir",
+      "description": "Open All Contactors → DC şalter AÇ → Enter Manual (0x0006) → Manual bekle → rack bayrakları (40011/40012; K11).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "open_contactors",
+          "label": "Open All Contactors (0x0004)"
+        },
+        {
+          "deviceIds": [
+            "CB-1",
+            "CB-2"
+          ],
+          "command": "open",
+          "label": "DC şalter AÇ"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "enter_manual",
+          "label": "Enter Manual Mode (0x0006)"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "wait_manual",
+          "label": "BSC State = Manual bekle (30036=5)"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "telemetries": [
+            {
+              "name": "Manual Racks 1-16",
+              "value": 65535
+            },
+            {
+              "name": "Manual Racks 17-32",
+              "value": 65535
+            }
+          ],
+          "label": "Rack bayrakları (tüm raflar)"
+        }
+      ]
+    },
+    {
+      "name": "fl10_maintenance_exit",
+      "label": "FL-10: Bakım Modu — Çık",
+      "description": "Exit Manual (0x0007) → DC şalter kapat → Close Contactors.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "exit_manual",
+          "label": "Exit Manual Mode (0x0007)"
+        },
+        {
+          "deviceIds": [
+            "CB-1",
+            "CB-2"
+          ],
+          "command": "close",
+          "label": "DC şalter kapat"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "close_contactors",
+          "label": "Close Contactors (0x0005)"
+        }
+      ]
+    },
+    {
+      "name": "fl11_imd",
+      "label": "FL-11: İzolasyon (IMD)",
+      "description": "İzolasyon alarmı: tüm kontaktörler AÇ (0x0004).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "open_contactors",
+          "label": "Open All Contactors (0x0004)"
+        }
+      ]
+    },
+    {
+      "name": "fl12_fss",
+      "label": "FL-12: Yangın Söndürme (FSS)",
+      "description": "HVAC zorunlu bekleme (0x2103) → BSC Emergency (0x0001).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "HVAC-1"
+          ],
+          "command": "force_standby",
+          "label": "HVAC-1 zorunlu bekleme"
+        },
+        {
+          "deviceIds": [
+            "HVAC-2"
+          ],
+          "command": "force_standby",
+          "label": "HVAC-2 zorunlu bekleme"
+        },
+        {
+          "deviceIds": [
+            "HVAC-3"
+          ],
+          "command": "force_standby",
+          "label": "HVAC-3 zorunlu bekleme"
+        },
+        {
+          "deviceIds": [
+            "HVAC-4"
+          ],
+          "command": "force_standby",
+          "label": "HVAC-4 zorunlu bekleme"
+        },
+        {
+          "deviceIds": [
+            "HVAC-5"
+          ],
+          "command": "force_standby",
+          "label": "HVAC-5 zorunlu bekleme"
+        },
+        {
+          "deviceIds": [
+            "HVAC-6"
+          ],
+          "command": "force_standby",
+          "label": "HVAC-6 zorunlu bekleme"
+        },
+        {
+          "deviceIds": [
+            "HVAC-7"
+          ],
+          "command": "force_standby",
+          "label": "HVAC-7 zorunlu bekleme"
+        },
+        {
+          "deviceIds": [
+            "HVAC-8"
+          ],
+          "command": "force_standby",
+          "label": "HVAC-8 zorunlu bekleme"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "emergency",
+          "label": "BSC Emergency (0x0001)"
+        }
+      ]
+    },
+    {
+      "name": "dc_calibration_request",
+      "label": "Kalibrasyon isteği (SANAL)",
+      "description": "DC block SANAL calibration_request register'ı (K12) — gerçek map gelince düzeltilir.",
+      "mode": "parallel",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "DC-1",
+            "DC-2"
+          ],
+          "command": "calibration_request"
+        }
+      ]
+    },
+    {
+      "name": "bsc_prepare",
+      "label": "BSC Hazırlık",
+      "description": "Start → Normal bekle (C9) → Close Contactors.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "start",
+          "label": "BSC Start"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "wait_normal",
+          "label": "Normal bekle (30036=3)"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "close_contactors",
+          "label": "Close Contactors"
+        }
+      ]
+    },
+    {
+      "name": "bsc_recovery",
+      "label": "BSC Kurtarma (Emergency sonrası)",
+      "description": "C8: Stop → Start → Normal bekle → Event Clear (0x0009) → Close Contactors.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "stop",
+          "label": "BSC Stop (0x0003)"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "start",
+          "label": "BSC Start (0x0002)"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "wait_normal",
+          "label": "Normal bekle (30036=3)"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "event_clear",
+          "label": "Event Clear (0x0009)"
+        },
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "close_contactors",
+          "label": "Close Contactors (0x0005)"
+        }
+      ]
+    },
+    {
+      "name": "bsc_stop",
+      "label": "BSC Durdur",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "stop",
+          "label": "BSC Stop (0x0003)"
+        }
+      ]
+    },
+    {
+      "name": "fl_dc_breaker_close",
+      "label": "DC Şalter Kapat",
+      "mode": "parallel",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "CB-1",
+            "CB-2"
+          ],
+          "command": "close"
+        }
+      ]
+    },
+    {
+      "name": "fl_contactor_close",
+      "label": "Kontaktör Kapat",
+      "mode": "parallel",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "close_contactors"
+        }
+      ]
+    },
+    {
+      "name": "fl_idle",
+      "label": "Durdur",
+      "mode": "parallel",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceIds": [
+            "BSC-1",
+            "BSC-2"
+          ],
+          "command": "stop"
+        }
+      ]
+    }
+  ]
+}

@@ -18,6 +18,14 @@ import { ActionExecutor } from "./src/action-executor";
 import { HttpContainerCommandChannel } from "./src/container-command-channel";
 import { HttpManeuverOperationChannel } from "./src/maneuver-operation-channel";
 import { ManagementService } from "./src/management-service";
+import { ManagementRuntime } from "./src/management-runtime";
+import { QueueActionPorts } from "./src/queue-action-ports";
+import { RedisExtensionStateStore } from "./src/redis-extension-state-store";
+import { RedisDerivedValueStore } from "./src/redis-derived-value-store";
+import { GdPmsSiteExtension } from "@gd-monorepo/gd-pms-site";
+import { GdEmsContainerExtension } from "@gd-monorepo/gd-ems-container";
+import { loadRuntimeParams } from "./src/params-source";
+import { ContainerTelemetrySource } from "./src/container-telemetry-source";
 
 const DEFAULT_EVALUATION_INTERVAL_MS = 10_000;
 
@@ -98,6 +106,9 @@ async function main() {
       : undefined),
   });
   const mq = new PlatformMessageQueue(redis);
+  // Extension state store ham Redis istemcisini kullanır — bağlantı açık olmalı
+  // (BullMQ kendi ioredis bağlantısını kurar; bu bağlantıya bağlı değildir).
+  await redis.connect();
 
   const logger = await buildLogger(rules.map((r) => r.name));
 
@@ -139,6 +150,17 @@ async function main() {
     console.log(`[run] Manevra/operasyon kanali: ${webServiceUrl}`);
   }
 
+  // Hub cache köprüsü: container (BSC/HVAC) satırları site runtime'ına
+  // `container-1:BSC-1` kompozit kimliğiyle birleşir (yalnız site tier).
+  const containerTelemetry =
+    webServiceUrl !== undefined
+      ? new ContainerTelemetrySource({
+          baseUrl: webServiceUrl,
+          ...(internalToken ? { internalToken } : {}),
+        })
+      : undefined;
+  containerTelemetry?.start();
+
   const executor = new ActionExecutor({
     builder,
     mq,
@@ -154,6 +176,42 @@ async function main() {
     executor,
     snapshotStore,
     evaluationIntervalMs,
+    runtime: new ManagementRuntime({
+      tier: (process.env.SERVICE_TIER ?? "container") as "container" | "site" | "boss",
+      snapshotStore,
+      actions: new QueueActionPorts({
+        builder,
+        mq,
+        ...(maneuverOperations ? { maneuverOperations } : {}),
+        logger,
+      }),
+      // A1 v1: kalıcı state Redis'te (rest timer, kalibrasyon sayaçları…).
+      state: new RedisExtensionStateStore(redis.client()),
+      // Türetilmiş değerler (POI/availability/readiness) — UI buradan okur.
+      derived: new RedisDerivedValueStore(redis.client()),
+      fieldId: process.env.FIELD_ID ?? "default",
+      paramsProvider: () =>
+        loadRuntimeParams(
+          redis.client(),
+          process.env.FIELD_ID ?? "default",
+          process.env.SITE_PARAMS_PATH,
+        ),
+      ...(containerTelemetry !== undefined
+        ? { extraSnapshot: () => containerTelemetry.snapshot() }
+        : {}),
+      // Extension paketleri tier'a göre (SPEC K6).
+      extensions:
+        (process.env.SERVICE_TIER ?? "container") === "site"
+          ? [new GdPmsSiteExtension()]
+          : (process.env.SERVICE_TIER ?? "container") === "container"
+            ? [new GdEmsContainerExtension()]
+            : [],
+      logger: {
+        info: (message, context) => console.log(`[ext] ${message}`, context ?? ""),
+        warn: (message, context) => console.warn(`[ext] ${message}`, context ?? ""),
+        error: (message, context) => console.error(`[ext] ${message}`, context ?? ""),
+      },
+    }),
   });
 
   let stopping = false;
@@ -162,7 +220,9 @@ async function main() {
     stopping = true;
     console.log(`[run] ${signal} alindi, kapatiliyor...`);
     await service.stop();
+    containerTelemetry?.stop();
     await logger.close();
+    await redis.disconnect();
     process.exit(0);
   };
 

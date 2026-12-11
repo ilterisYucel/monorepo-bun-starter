@@ -24,7 +24,7 @@ function resolveFieldId(): string {
   if (process.env.DEMO_FIELD_ID) return process.env.DEMO_FIELD_ID;
   try {
     const env = readFileSync(
-      resolve(__dirname, "../../../../deployment/v2/dev/site/.env"),
+      resolve(__dirname, "../../../../deployment/test-stack/.env.site"),
       "utf-8",
     );
     const line = env.split("\n").find((l) => l.startsWith("FIELD_ID="));

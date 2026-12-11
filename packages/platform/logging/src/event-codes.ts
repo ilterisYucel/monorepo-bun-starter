@@ -36,6 +36,8 @@ export const LOG_EVENT_CODES = [
   "operation_failed",
   "operation_rolled_back",
   "operation_state_update_failed",
+  // aynı isimli koşu zaten aktifken ikinci istek reddi (otomasyon ↔ operatör çakışması)
+  "operation_duplicate_rejected",
   "rollback_step_ok",
   "rollback_step_failed",
   "timer_scheduled",
@@ -73,6 +75,8 @@ export const LOG_EVENT_CODES = [
   "auto_rule_fired",
   "auto_rule_action_ok",
   "auto_rule_action_failed",
+  // site parametreleri (T-6 — PUT audit'i fail-closed)
+  "site_params_updated",
   // telemetri
   "telemetry_write_failed",
   // istek sınırı (web-service setErrorHandler)

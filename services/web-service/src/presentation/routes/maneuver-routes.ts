@@ -17,6 +17,8 @@ const executeBodySchema = z
     deviceIds: z.array(z.string().min(1)).optional(),
     // UC-13: uzak (`system`) adımlar bu konteynerlere yönlendirilir.
     systems: z.array(z.string().min(1)).optional(),
+    // Uzak adım üst sınırı (ms) — operasyon başına; verilmezse executor 120 sn.
+    remoteTimeoutMs: z.number().int().positive().max(600_000).optional(),
     // §10 — UI "Zamanlı" kutusu: tüm yerel ana adımlara uygulanır.
     timer: z
       .object({
@@ -26,6 +28,12 @@ const executeBodySchema = z
       .optional(),
   })
   .strict();
+
+/** Sorgu — gövde şeması; geçersizse undefined (sunum katmanı 400 döner). */
+function parseExecuteBody(request: FastifyRequest): z.infer<typeof executeBodySchema> | undefined {
+  const parsed = executeBodySchema.safeParse(request.body);
+  return parsed.success ? parsed.data : undefined;
+}
 
 function traceFrom(request: FastifyRequest): string | undefined {
   const value = request.headers["x-gd-trace-id"];
@@ -55,7 +63,7 @@ function replyFor(
         ? 404
         : result.reason === "missing_param"
           ? 400
-          : result.reason === "disabled"
+          : result.reason === "disabled" || result.reason === "already_running"
             ? 409
             : 503;
     return reply.status(code).send({ error: result.reason, ...result });
@@ -113,13 +121,17 @@ export async function maneuverOperationRoutes(
       return reply.status(503).send({ error: "executor_unavailable" });
     }
     const { name } = request.params as { name: string };
-    const body = executeBodySchema.parse(request.body);
+    const body = parseExecuteBody(request);
+    if (body === undefined) {
+      return reply.status(400).send({ error: "Gecersiz istek govdesi" });
+    }
     const result = await deps.executor.execute({
       kind: "maneuver",
       name,
       params: body.params,
       ...(body.deviceIds !== undefined ? { deviceIds: body.deviceIds } : {}),
       ...(body.systems !== undefined ? { systems: body.systems } : {}),
+      ...(body.remoteTimeoutMs !== undefined ? { remoteTimeoutMs: body.remoteTimeoutMs } : {}),
       ...(body.timer !== undefined ? { timer: body.timer } : {}),
       trigger: "manual",
       createdBy: user.username,
@@ -146,7 +158,10 @@ export async function maneuverOperationRoutes(
       return reply.status(503).send({ error: "executor_unavailable" });
     }
     const { name } = request.params as { name: string };
-    const body = executeBodySchema.parse(request.body);
+    const body = parseExecuteBody(request);
+    if (body === undefined) {
+      return reply.status(400).send({ error: "Gecersiz istek govdesi" });
+    }
     const bossOpId = bossOperationId(request);
     const result = await deps.executor.execute({
       kind: "operation",
@@ -154,6 +169,7 @@ export async function maneuverOperationRoutes(
       params: body.params,
       ...(body.deviceIds !== undefined ? { deviceIds: body.deviceIds } : {}),
       ...(body.systems !== undefined ? { systems: body.systems } : {}),
+      ...(body.remoteTimeoutMs !== undefined ? { remoteTimeoutMs: body.remoteTimeoutMs } : {}),
       ...(body.timer !== undefined ? { timer: body.timer } : {}),
       trigger: bossOpId ? `boss:${bossOpId}` : "manual",
       createdBy: bossOpId ? "boss" : user.username,
@@ -168,8 +184,18 @@ export async function maneuverOperationRoutes(
     if (!authorizeCommand(request, deps.internalToken)) {
       return reply.status(403).send({ error: "Bu islem icin yetkiniz yok" });
     }
-    const limit = 20;
-    const runs = (await deps.runs?.listRecent(limit)) ?? [];
+    // T-7: limit (1..200) + offset + kind/status/name filtresi.
+    const q = request.query as {
+      limit?: string; offset?: string; kind?: string; status?: string; name?: string;
+    };
+    const limit = Math.min(200, Math.max(1, Number.parseInt(q.limit ?? "20", 10) || 20));
+    const offset = Math.max(0, Number.parseInt(q.offset ?? "0", 10) || 0);
+    const kind = q.kind === "maneuver" || q.kind === "operation" ? q.kind : undefined;
+    const status =
+      q.status === "running" || q.status === "completed" || q.status === "failed" || q.status === "rolled_back"
+        ? q.status
+        : undefined;
+    const runs = (await deps.runs?.listRecent(limit, { kind, status, name: q.name, offset })) ?? [];
     return reply.send({ runs });
   });
 
@@ -183,6 +209,40 @@ export async function maneuverOperationRoutes(
       return reply.status(404).send({ error: "run_not_found" });
     }
     return reply.send({ run });
+  });
+
+  // T-7/FR-5 — çalışan koşuyu iptal et (terminal `cancelled`; rollback yok).
+  fastify.post("/operations/runs/:id/cancel", async (request, reply) => {
+    if (!authorizeCommand(request, deps.internalToken)) {
+      return reply.status(403).send({ error: "Bu islem icin yetkiniz yok" });
+    }
+    if (!deps.executor) {
+      return reply.status(503).send({ error: "executor_unavailable" });
+    }
+    const { id } = request.params as { id: string };
+    if (!deps.executor.cancel(id)) {
+      return reply.status(409).send({ error: "run_not_active" });
+    }
+    return reply.send({ cancelled: true, runId: id });
+  });
+
+  // T-7/FR-4 — `await_manual` adımını onayla.
+  fastify.post("/operations/runs/:id/steps/:index/confirm", async (request, reply) => {
+    if (!authorizeCommand(request, deps.internalToken)) {
+      return reply.status(403).send({ error: "Bu islem icin yetkiniz yok" });
+    }
+    if (!deps.executor) {
+      return reply.status(503).send({ error: "executor_unavailable" });
+    }
+    const { id, index } = request.params as { id: string; index: string };
+    const stepIndex = Number.parseInt(index, 10);
+    if (!Number.isInteger(stepIndex) || stepIndex < 0) {
+      return reply.status(400).send({ error: "gecersiz adim indeksi" });
+    }
+    if (!deps.executor.confirmStep(id, stepIndex)) {
+      return reply.status(409).send({ error: "step_not_awaiting_manual" });
+    }
+    return reply.send({ confirmed: true, runId: id, index: stepIndex });
   });
 
   // ── Tanım YÖNETİMİ (yalnız admin — §11.2) ────────────────────────────────

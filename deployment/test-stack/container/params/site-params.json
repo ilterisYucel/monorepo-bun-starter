@@ -1,0 +1,14 @@
+{
+  "gdEmsContainer": {
+    "containers": [
+      {
+        "key": "container",
+        "bsc": ["BSC-1", "BSC-2"],
+        "hvac": ["HVAC-1", "HVAC-2", "HVAC-3", "HVAC-4", "HVAC-5", "HVAC-6", "HVAC-7", "HVAC-8"],
+        "fss": ["FSS-1"],
+        "imd": ["IMD-1"],
+        "panel": ["CONTROL-PANEL-IO-1"]
+      }
+    ]
+  }
+}

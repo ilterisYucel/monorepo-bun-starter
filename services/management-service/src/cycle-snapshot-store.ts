@@ -39,6 +39,23 @@ export class CycleSnapshot {
     if (!device) return undefined;
     return device.byName.get(key) ?? device.byCanonical.get(key);
   }
+
+  /** Sorgu — cihazın tüm son değerleri (ad indeksinden). */
+  latest(deviceId: string): Array<{
+    name: string;
+    value: number | boolean | string;
+    unit: string;
+    timestamp: string;
+  }> {
+    const device = this.devices.get(deviceId);
+    if (!device) return [];
+    return [...device.byName.entries()].map(([name, entry]) => ({
+      name,
+      value: entry.value,
+      unit: entry.unit,
+      timestamp: new Date(entry.recordedAt).toISOString(),
+    }));
+  }
 }
 
 /** CycleSnapshotStore yapılandırması — tek obje (DI kuralı 3). */

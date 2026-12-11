@@ -14,6 +14,8 @@ export interface HubConsumerClientConfig {
   token: string;
   /** Test enjeksiyonu için fetch. */
   fetchImpl?: typeof fetch;
+  /** Erişim isteği üst sınırı (ms) — varsayılan 90000. */
+  timeoutMs?: number;
 }
 
 /** Hub REST hatası. */
@@ -37,11 +39,13 @@ export class HubConsumerClient implements IHubTunnelPort {
   private readonly baseUrl: string;
   private readonly token: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
 
   constructor(config: HubConsumerClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.token = config.token;
     this.fetchImpl = config.fetchImpl ?? fetch;
+    this.timeoutMs = config.timeoutMs ?? 90_000;
   }
 
   async peers(): Promise<HubPeerSummary[]> {
@@ -60,10 +64,12 @@ export class HubConsumerClient implements IHubTunnelPort {
   async access(request: HubAccessRequest): Promise<Response> {
     const path = request.path.startsWith("/") ? request.path : `/${request.path}`;
     const url = `${this.baseUrl}/peers/${encodeURIComponent(request.peerId)}/services/${encodeURIComponent(request.serviceId)}${path}`;
+    // Kaybolan yanıt stream slotunu süresiz tutmasın: süre dolunca iptal et.
     return this.fetchImpl(url, {
       method: request.method ?? "GET",
       headers: this.headers(request.headers),
       body: request.body,
+      signal: AbortSignal.timeout(this.timeoutMs),
     });
   }
 

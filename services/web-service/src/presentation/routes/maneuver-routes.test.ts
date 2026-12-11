@@ -254,6 +254,27 @@ describe("manevra/operasyon rotaları — yürütme + okuma", () => {
     );
   });
 
+  it("remoteTimeoutMs body'den executor'a geçer; 600000 üstü reddedilir", async () => {
+    const deps = makeDeps();
+    const ok = await inject("POST", "/api/operations/field_charge/execute", deps, {
+      user: ADMIN,
+      payload: { params: { powerKw: 200 }, remoteTimeoutMs: 45000 },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(deps.executor.execute).toHaveBeenCalledWith(
+      "operation",
+      "field_charge",
+      { powerKw: 200 },
+      { remoteTimeoutMs: 45000, trigger: "manual", createdBy: "admin" },
+    );
+
+    const bad = await inject("POST", "/api/operations/field_charge/execute", deps, {
+      user: ADMIN,
+      payload: { params: {}, remoteTimeoutMs: 600001 },
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it("HTTP eşlemesi: not_found 404 / missing_param 400 / persist 503 / failed 422", async () => {
     const notFound = makeDeps({
       executeImpl: async (): Promise<OperationRunResult> => ({

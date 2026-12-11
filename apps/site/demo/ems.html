@@ -1,0 +1,109 @@
+<meta charset="utf-8">
+<title>GD-EMS Container Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<!--CSS-->
+<div class="app ems">
+  <header class="top">
+    <button type="button" class="brand" data-view="overview" aria-label="GDEMS overview"><span class="logo" role="img" aria-label="GDEMS"></span><span>EMS</span></button>
+    <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+    <nav class="tabs" role="tablist" aria-label="Container screens" id="tabs">
+      <button type="button" role="tab" data-view="overview">Overview</button>
+      <button type="button" role="tab" data-view="container">Equipment</button>
+      <button type="button" role="tab" data-view="devices">Devices</button>
+      <button type="button" role="tab" data-view="control">Control</button>
+      <button type="button" role="tab" data-view="faults">Faults <span class="badge" id="faultBadge" hidden></span></button>
+      <button type="button" role="tab" data-view="hist">History &amp; Data</button>
+    </nav>
+    <div class="r">
+      <span class="seg sm chk" role="group" aria-label="Register source on values" id="regSeg">
+        <small>Source</small><button type="button" data-regt="tip" aria-pressed="false" title="Hover a value: register, device, TimescaleDB path"><i class="ck"></i>Tooltip</button><button type="button" data-regt="inline" aria-pressed="false" title="Show the register next to each value"><i class="ck"></i>Inline</button>
+      </span>
+      <span class="seg sm" role="group" aria-label="Theme" id="themeSeg">
+        <button type="button" data-theme-set="light" aria-pressed="false" title="Light">Light</button><button type="button" data-theme-set="dark" aria-pressed="false" title="Dark">Dark</button>
+      </span>
+      <span class="demo">Demo data</span>
+      <span class="userchip" id="userChip" title="Signed-in user – every command is logged with this name"><span class="uc-ic" aria-hidden="true"></span><b id="userName">—</b><button type="button" class="link" id="usrBtn" hidden>Users</button><button type="button" class="link" data-signout>Sign out</button><button type="button" class="link" data-signin hidden>Sign in</button></span>
+      <span class="clock num" id="clock">—</span><small class="tz" id="tz"></small>
+    </div>
+    <div class="topstat" id="topStat" aria-label="Container status (compact)"></div>
+  </header>
+
+  <div class="regbar" id="regBar" role="note"><b>Register view</b><span class="k-reg">register · device · address · FC · name</span><span class="k-calc">EMS calculation ← registers used</span><span class="k-nomap">device known · register map not supplied</span><span class="k-model">simulation / configuration only</span><span>hover any marked value for the full source card</span></div>
+
+  <div class="stbar" id="stBar"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <!-- ═══════ OVERVIEW (dashboard) ═══════ -->
+  <div class="dash dash3" id="vOverview">
+    <section class="card d-stat" id="readyCard" aria-label="Container status"></section>
+    <section class="card d-tr" id="trends"><header><h2>Trends<small>last 4 h</small></h2></header><div class="charts"><div id="chSoc"></div><div id="chPow"></div><div id="chTemp"></div></div></section>
+    <section class="card d-ly"><header><h2>Container layout<small>top view · DC buses, racks and HVAC · click an item for its device page</small></h2></header><div class="ly-wrap"><svg class="ly" id="lySvg" viewBox="-70 0 1610 318" role="img" aria-label="Container layout"></svg></div></section>
+    <section class="card logcard d-log" id="logCard">
+        <header><h2>Event log<small id="logCount"></small></h2><button type="button" class="btn sm" id="logCsv">Export CSV</button></header>
+        <div class="logtools"><div class="seg" role="group" aria-label="Log filter" id="logFilter"><button type="button" data-lf="all" aria-pressed="true">All</button><button type="button" data-lf="alarm" aria-pressed="false">Alarms</button><button type="button" data-lf="warn" aria-pressed="false">Warnings</button><button type="button" data-lf="info" aria-pressed="false">Info</button></div><input type="search" id="logQ" class="logq" placeholder="Search events, users…" aria-label="Search events"></div>
+        <ol class="log long" id="log"></ol>
+      </section>
+  </div>
+
+  <!-- ═══════ CONTAINER (devices) ═══════ -->
+  <div class="devices" id="vContainer" hidden>
+    <nav class="card dtree" aria-label="Equipment"><header><h2>Equipment<small>battery · thermal · safety · AUX supply</small></h2></header><div id="eqTree"></div><div id="dTree" hidden></div></nav>
+    <div class="dmain">
+      <section class="card"><div class="dbody" id="dBody"></div></section>
+      <section class="card" id="dPcsCard" hidden><header><h2>PCS trend<small id="pcsChTitle"></small></h2></header><div class="charts two"><div id="chPcsP"></div><div id="chPcsT"></div></div></section>
+      <section class="card" id="dMeterCard" hidden><div class="charts mt"><div id="chMtP"></div><div id="chMtV"></div><div id="chMtF"></div><div id="chMtPF"></div></div></section>
+      <section class="card" id="dThermCard" hidden><header><h2>Container thermal<small>last 4 h · cells vs HVAC air · shaded = HVAC cooling / heating</small></h2><div class="seg" role="group" aria-label="Busbar zone" id="thSeg"></div></header><div class="charts one"><div id="chTherm"></div></div></section>
+    </div>
+  </div>
+
+  <!-- ═══════ DEVICES (register level) ═══════ -->
+  <div class="devices dvp" id="vDevices" hidden>
+    <nav class="card dtree" aria-label="Devices"><header><h2>Devices<small id="dvCount"></small></h2></header><div id="dvList"></div></nav>
+    <section class="card"><div class="dvbody" id="dvBody"></div></section>
+  </div>
+
+  <!-- ═══════ CONTROL ═══════ -->
+  <div class="ctl" id="vControl" hidden>
+    <section class="card">
+      <header><h2>Control<small>container EMS commands · charge / discharge comes from the upper level (PMS / PPC)</small></h2>
+        <div class="seg" role="group" aria-label="Control section" id="cTabs"><button type="button" data-ct="main" aria-pressed="true">Container</button><button type="button" data-ct="hvac" aria-pressed="false">HVAC</button><button type="button" data-ct="cal" aria-pressed="false">Calibration</button><button type="button" data-ct="auto" aria-pressed="false">Automatic monitoring</button></div></header>
+      <div id="cBody"></div>
+    </section>
+    <aside class="side"><section class="card"><header><h2>Sequences<small>step by step</small></h2></header><ol class="seqs" id="seqs"></ol></section></aside>
+  </div>
+
+  <!-- ═══════ FAULTS ═══════ -->
+  <div class="faults" id="vFaults" hidden>
+    <section class="card" id="fMain">
+      <header><h2>Faults</h2><button type="button" class="btn sm" data-fv="diag" title="LGES Flex BSC diagnosis conditions">BSC diagnosis codes</button><div class="seg" role="group" aria-label="Fault filter" id="fFilter"><button type="button" data-ff="active" aria-pressed="true">Active</button><button type="button" data-ff="resolved" aria-pressed="false">Resolved</button><button type="button" data-ff="all" aria-pressed="false">All</button></div></header>
+      <div class="ffilt"><label><span>Severity</span><select id="fSev" aria-label="Filter by severity"><option value="all">All</option><option value="alarm">Critical</option><option value="warn">Warning</option><option value="info">Info</option></select></label><span class="dsub" id="fCount"></span></div>
+      <ol class="flist" id="fList"></ol>
+    </section>
+    <section class="card" id="fDetCard"><div class="fdetail" id="fDetail"></div></section>
+    <section class="card wide" id="fDiagCard" hidden><header><h2>BSC diagnosis codes<small>LGES Flex BSC JF1 · what each code means and how it is released</small></h2><button type="button" class="btn sm" data-fv="list">← Faults</button></header><div id="fDiag"></div></section>
+  </div>
+
+  <!-- ═══════ HISTORY & DATA ═══════ -->
+  <div class="hist" id="vHist" hidden><section class="card"><header><h2>History &amp; Data<small>register trends of the container devices · choose devices, range and resolution · export to Excel</small></h2></header><div id="hsBody"></div></section></div>
+
+  <p class="foot"><span class="logo" role="img" aria-label="GDEMS"></span>Illustrative interface · simulated data · GD-EMS functional logic FL-01…FL-12 · registers LGES Flex BSC JF1 Rev AF, Envicool MC90HDNC1R Modbus</p>
+</div>
+
+<dialog id="loginDlg" class="login" aria-labelledby="loginTtl">
+  <form method="dialog" id="loginForm" autocomplete="off">
+    <div class="lg-head"><span class="logo" role="img" aria-label="GDEMS"></span><span>EMS</span></div>
+    <h2 id="loginTtl">Sign in</h2>
+    <p class="dsub">Sign in to open the other screens and give commands. Every command, acknowledgement and change is recorded with your user name. Overview and ■ Stop work without signing in.</p>
+    <label class="fld"><span>User name</span><input id="lgUser" type="text" autocomplete="username" required></label>
+    <label class="fld"><span>Password</span><input id="lgPass" type="password" autocomplete="current-password" placeholder="not checked in this demo"></label>
+    <p class="lg-err" id="lgErr" role="alert"></p>
+    <button type="submit" class="btn btn-primary" id="lgGo">Sign in</button>
+    <button type="button" class="link lg-back" id="lgBack">Back to Overview (no sign-in)</button>
+    <details class="lg-demo"><summary>Demo accounts</summary><div id="lgAccounts"></div><p class="dsub">Password check is not active yet – any password (or none) is accepted.</p></details>
+  </form>
+</dialog>
+<dialog id="usrDlg" aria-labelledby="usrTtl"><div class="dlg"><header><h2 id="usrTtl">Users &amp; roles</h2><button type="button" class="btn" id="usrClose">Close</button></header><div id="usrBody"></div></div></dialog>
+<dialog id="cfDlg" aria-labelledby="cfTitle"><div class="dlg"><header><h2 id="cfTitle">Confirm</h2></header><div id="cfBody"></div></div></dialog>
+<!--JS-->

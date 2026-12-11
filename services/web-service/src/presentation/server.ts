@@ -39,6 +39,7 @@ import { logRoutes } from "./routes/log-routes";
 import { makeHealthRoute } from "./routes/health-route";
 import { makeStatusRoute } from "./routes/status-route";
 import { alarmRoutes } from "./routes/alarm-routes";
+import { siteParamsRoutes } from "./routes/site-params-routes";
 import { makeCommandRoutes } from "./routes/command-routes";
 import { maneuverOperationRoutes } from "./routes/maneuver-routes";
 import { operationBossRoutes } from "./routes/operation-boss-routes";
@@ -53,11 +54,15 @@ import type { ManeuverRegistry, OperationExecutor } from "@gd-monorepo/platform-
 import { telemetryWsRoutes } from "../infrastructure/realtime/ws-routes";
 import { fieldRoutes } from "./routes/field-routes";
 import { topologyRoutes } from "./routes/topology-routes";
+import { derivedRoutes } from "./routes/derived-routes";
+import { internalContainerRoutes } from "./routes/internal-container-routes";
+import { siteInfoRoutes } from "./routes/site-info-routes";
 import { fieldContainerCommandRoutes } from "./routes/field-container-commands";
 import { hubSessionRoutes } from "./routes/hub-session-routes";
 import { notificationRoutes } from "./routes/notification-routes";
 import type { FieldEventCollector } from "../tiers/boss/infrastructure/field-event-collector";
 import type { RealtimeManager } from "../infrastructure/realtime/realtime-manager";
+import type { IContainerProxy } from "@gd-monorepo/platform-container-access";
 import type { GetFieldContainersUseCase } from "../application/telemetry/get-field-containers-use-case";
 import type { GetContainerTelemetryUseCase } from "../application/telemetry/get-container-telemetry-use-case";
 import type { ExecuteCommandUseCase } from "../application/commands/execute-command-use-case";
@@ -89,6 +94,10 @@ export interface ServerDependencies {
   mfaLoginUseCase?: MfaLoginUseCase;
   mfaEnrollUseCase?: MfaEnrollUseCase;
   realtime: RealtimeManager;
+  /** Türetilmiş değerler ucu için dar Redis okuyucusu (optional). */
+  redis?: { client(): { get(key: string): Promise<string | null> } };
+  /** Site tier: hub container görünümü (iç telemetri köprüsü + fider uçları). */
+  containerProxy?: IContainerProxy;
   /** Field tier (UC-2): konteyner listesi + telemetri use-case'leri. */
   fieldContainers?: GetFieldContainersUseCase;
   containerTelemetry?: GetContainerTelemetryUseCase;
@@ -260,6 +269,36 @@ export class WebServiceServer {
       prefix: "/api/unified",
       postgres: deps.postgres,
       logger: deps.logger,
+      // FL-06: operatör tüm alarmları "çözüldü" işaretlediğinde kurtarma
+      // delegasyonu (referans resolveFault → recovery). Koşu zaten aktifse
+      // yürütücü `already_running` ile reddeder (K16).
+      ...(deps.executeCommandUseCase
+        ? {
+            onAllClearRecovery: async () => {
+              await deps.executeCommandUseCase!.execute({
+                kind: "operation",
+                name: "fl06_recovery",
+                params: {},
+                trigger: "auto",
+                createdBy: "system",
+              });
+            },
+          }
+        : {}),
+    });
+
+    // PMS UI — site parametreleri (SPEC T-6): GET herkese, PUT admin/teknik.
+    await this.app.register(siteParamsRoutes, {
+      prefix: "/api/site",
+      postgres: deps.postgres,
+      logger: deps.logger,
+      ...(deps.redis !== undefined ? { redis: deps.redis } : {}),
+      ...(deps.siteFieldId !== undefined ? { fieldId: deps.siteFieldId } : {}),
+    });
+    // PMS UI — saha kimliği (container-tier sorgu yönlendirmesi için).
+    await this.app.register(siteInfoRoutes, {
+      prefix: "/api/site",
+      fieldId: deps.siteFieldId,
     });
 
     await this.app.register(logRoutes, {
@@ -299,8 +338,7 @@ export class WebServiceServer {
         prefix: "/api",
         ...(deps.listFieldEvents ? { feed: deps.listFieldEvents } : {}),
         internalToken: process.env.FIELD_INTERNAL_API_TOKEN,
-      });
-    }
+      });    }
 
     // Boss tier: field'da operasyon tetikleme (SPEC UC-4 — HTTP relay).
     await this.app.register(operationBossRoutes, {
@@ -334,6 +372,22 @@ export class WebServiceServer {
       ...(deps.containerTelemetry ? { telemetry: deps.containerTelemetry } : {}),
     });
     await this.app.register(topologyRoutes, { prefix: "/api/fields" });
+    // Türetilmiş değerler (POI/availability/readiness) — Redis'ten okunur.
+    if (deps.redis !== undefined) {
+      await this.app.register(derivedRoutes, {
+        prefix: "/api/fields",
+        redis: deps.redis,
+      });
+    }
+    // İç telemetri köprüsü: site management-service container satırlarını
+    // (BSC/HVAC) hub cache'inden bu uçla çeker (x-internal-token).
+    if (deps.containerProxy !== undefined) {
+      await this.app.register(internalContainerRoutes, {
+        prefix: "/api/internal",
+        containers: deps.containerProxy,
+        internalToken: process.env.FIELD_INTERNAL_API_TOKEN,
+      });
+    }
     // WS4 D3: field → konteyner komut proxy'si — hub-servis REST (consumer).
     if (deps.hubConsumerClient && deps.hubConsumerServiceId) {
       await this.app.register(fieldContainerCommandRoutes, {

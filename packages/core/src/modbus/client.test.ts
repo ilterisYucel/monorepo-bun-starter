@@ -182,3 +182,57 @@ describe("ModbusTcpClient (T3)", () => {
     expect(client.isConnected()).toBe(true);
   }, 10000);
 });
+
+describe("ModbusTcpClient — istek zaman aşımı (kaçak yanıt soketi kilitleyemez)", () => {
+  async function connectedClient(requestTimeoutMs?: number) {
+    const client = new ModbusTcpClient({
+      host: "x",
+      port: 502,
+      ...(requestTimeoutMs !== undefined ? { requestTimeoutMs } : {}),
+    });
+    const pending = client.connect();
+    fireConnect();
+    await pending;
+    const jsClient = (client as unknown as {
+      client: {
+        readInputRegisters: ReturnType<typeof vi.fn>;
+        writeSingleRegister: ReturnType<typeof vi.fn>;
+      };
+    }).client;
+    return { client, jsClient };
+  }
+
+  it("yanıt gelmezse varsayılan 5000 ms'de zaman aşımı + bağlantı düşmüş işaretlenir", async () => {
+    const { client, jsClient } = await connectedClient();
+    jsClient.readInputRegisters.mockReturnValue(new Promise(() => undefined));
+
+    const pending = client.readInputRegisters(0x2f7d, 1);
+    vi.advanceTimersByTime(5000);
+
+    await expect(pending).rejects.toThrow(
+      "Modbus request timeout: 5000ms (readInputRegisters)",
+    );
+    // Soket istek ortasında YOK EDİLMEZ (jsmodbus kapanış işleyicisi kırılmasın);
+    // temizliği sonraki reconnect yapar.
+    expect(client.isConnected()).toBe(false);
+  });
+
+  it("zaman aşımından SONRA yeni istek 'Not connected' ile hızlıca düşer (asılı kalmaz)", async () => {
+    const { client, jsClient } = await connectedClient(1000);
+    jsClient.writeSingleRegister.mockReturnValue(new Promise(() => undefined));
+
+    const pending = client.writeSingleRegister(0xe17, 1);
+    vi.advanceTimersByTime(1000);
+    await expect(pending).rejects.toThrow("Modbus request timeout");
+
+    await expect(client.readInputRegisters(0, 1)).rejects.toThrow("Not connected");
+  });
+
+  it("zamanında dönen istek normal sonuç verir (timeout yanlış tetiklenmez)", async () => {
+    const { client, jsClient } = await connectedClient(1000);
+    jsClient.readInputRegisters.mockResolvedValue({
+      response: { body: { valuesAsArray: [1] } },
+    });
+    await expect(client.readInputRegisters(0x2f7d, 1)).resolves.toEqual([1]);
+  });
+});

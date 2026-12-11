@@ -1,0 +1,526 @@
+{
+  "operations": [
+    {
+      "name": "field_charge",
+      "label": "Saha Şarj",
+      "description": "Konteyner BSC hazırlığı (UZAK) + PCS setpoint (S06 ← −powerKw).",
+      "mode": "sequential",
+      "onFailure": "rollback",
+      "steps": [
+        {
+          "system": "container-1",
+          "maneuver": "bsc_prepare"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "bsc_prepare"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "bsc_prepare"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "bsc_prepare"
+        },
+        {
+          "maneuver": "pcs_charge"
+        }
+      ],
+      "rollback": [
+        {
+          "maneuver": "pcs_stop"
+        },
+        {
+          "system": "container-1",
+          "maneuver": "bsc_stop"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "bsc_stop"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "bsc_stop"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "bsc_stop"
+        }
+      ],
+      "ui": {
+        "inputs": [
+          {
+            "name": "powerKw",
+            "type": "number",
+            "min": 0,
+            "max": 3568,
+            "default": 200,
+            "label": "Güç (kW)"
+          }
+        ],
+        "timer": true,
+        "hidden": false
+      }
+    },
+    {
+      "name": "field_discharge",
+      "label": "Saha Deşarj",
+      "description": "Konteyner BSC hazırlığı (UZAK) + PCS setpoint (S06 ← +powerKw).",
+      "mode": "sequential",
+      "onFailure": "rollback",
+      "steps": [
+        {
+          "system": "container-1",
+          "maneuver": "bsc_prepare"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "bsc_prepare"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "bsc_prepare"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "bsc_prepare"
+        },
+        {
+          "maneuver": "pcs_discharge"
+        }
+      ],
+      "rollback": [
+        {
+          "maneuver": "pcs_stop"
+        },
+        {
+          "system": "container-1",
+          "maneuver": "bsc_stop"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "bsc_stop"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "bsc_stop"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "bsc_stop"
+        }
+      ],
+      "ui": {
+        "inputs": [
+          {
+            "name": "powerKw",
+            "type": "number",
+            "min": 0,
+            "max": 3568,
+            "default": 200,
+            "label": "Güç (kW)"
+          }
+        ],
+        "timer": true,
+        "hidden": false
+      }
+    },
+    {
+      "name": "fl04_calibration",
+      "label": "FL-04: Kalibrasyon",
+      "description": "SANAL DC block calibration_request (K12) — gerçek register map'i gelince düzeltilir.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "system": "container-1",
+          "maneuver": "dc_calibration_request"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "dc_calibration_request"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "dc_calibration_request"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "dc_calibration_request"
+        }
+      ]
+    },
+    {
+      "name": "fl05_emergency_stop",
+      "label": "FL-05: Acil Durdurma",
+      "description": "PMS REV.01: S06=0 → S17 → BSC Emergency (konteyner FL-03) → RMU H02 AÇ + ES KAPAT (DEMO-MV sanal).",
+      "mode": "sequential",
+      "onFailure": "continue",
+      "steps": [
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "set_power_zero",
+              "label": "Aktif güç 0 (S06)"
+            },
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "stop",
+              "label": "PCS Stop (S17)"
+            }
+          ],
+          "mode": "sequential",
+          "label": "PCS durdurma"
+        },
+        {
+          "system": "container-1",
+          "maneuver": "fl03_emergency_stop",
+          "label": "Konteyner-1 E-stop"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "fl03_emergency_stop",
+          "label": "Konteyner-1 E-stop"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "fl03_emergency_stop",
+          "label": "Konteyner-1 E-stop"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "fl03_emergency_stop",
+          "label": "Konteyner-1 E-stop"
+        },
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_open",
+              "label": "H04 feeder AÇ"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_open",
+              "label": "H05 feeder AÇ"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_earth_close",
+              "label": "H04 ES KAPAT"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_earth_close",
+              "label": "H05 ES KAPAT"
+            }
+          ],
+          "mode": "sequential",
+          "label": "RMU izolasyon"
+        }
+      ]
+    },
+    {
+      "name": "maintenance_enter",
+      "label": "FL-11: Bakım — Gir",
+      "description": "PMS REV.01: PCS durdur → konteyner bakım (FL-10 enter) → RMU H02 AÇ + ES KAPAT.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "fault_reset",
+              "label": "S18 Fault reset"
+            },
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "set_power_zero",
+              "label": "S06=0"
+            },
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "stop",
+              "label": "S17"
+            }
+          ],
+          "mode": "sequential",
+          "label": "PCS durdurma"
+        },
+        {
+          "system": "container-1",
+          "maneuver": "fl10_maintenance_enter",
+          "label": "Konteyner-1 bakım"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "fl10_maintenance_enter",
+          "label": "Konteyner-1 bakım"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "fl10_maintenance_enter",
+          "label": "Konteyner-1 bakım"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "fl10_maintenance_enter",
+          "label": "Konteyner-1 bakım"
+        },
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_open",
+              "label": "H04 feeder AÇ"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_open",
+              "label": "H05 feeder AÇ"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_earth_close",
+              "label": "H04 ES KAPAT"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_earth_close",
+              "label": "H05 ES KAPAT"
+            }
+          ],
+          "mode": "sequential",
+          "label": "RMU izolasyon"
+        }
+      ]
+    },
+    {
+      "name": "maintenance_exit",
+      "label": "FL-11: Bakım — Çık",
+      "description": "Ters sıra: ES AÇ → H02 KAPAT → konteyner bakım çıkışı (FL-10 exit) → PCS standby.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_earth_open",
+              "label": "H04 ES AÇ"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_earth_open",
+              "label": "H05 ES AÇ"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_close",
+              "label": "H04 feeder KAPAT"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_close",
+              "label": "H05 feeder KAPAT"
+            }
+          ],
+          "mode": "sequential",
+          "label": "RMU geri alma"
+        },
+        {
+          "system": "container-1",
+          "maneuver": "fl10_maintenance_exit",
+          "label": "Konteyner-1 çıkış"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "fl10_maintenance_exit",
+          "label": "Konteyner-1 çıkış"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "fl10_maintenance_exit",
+          "label": "Konteyner-1 çıkış"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "fl10_maintenance_exit",
+          "label": "Konteyner-1 çıkış"
+        },
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "fault_reset",
+              "label": "S18 Fault reset (BMS link geri geldi)"
+            },
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "standby",
+              "label": "S19 Standby"
+            }
+          ],
+          "mode": "sequential",
+          "label": "PCS standby"
+        }
+      ]
+    },
+    {
+      "name": "fl06_recovery",
+      "label": "FL-06: Kurtarma",
+      "description": "TEK YOL (üretici dokümanı: Rev AF + Wattox V1.0): PCS S18 Fault reset (fault'lı PCS'i Stop'a alır) → PCS S17 stop (DC kesiciler açılır — BSC re-init sırasında PCS'in DC gerilim kaybı fault'una düşmemesi için ZORUNLU) → konteyner başına BSC Stop→Start→Normal→Event Clear→Close → RMU topraklama AÇ → H04/H05 KAPAT → PCS S19 Standby. Şarj/deşarj otomatik geri gelmez (yeni komut gerekir).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "fault_reset",
+              "label": "S18 Fault reset"
+            }
+          ],
+          "mode": "sequential",
+          "label": "PCS reset"
+        },
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "set_power_zero",
+              "label": "Aktif güç 0 (S06)"
+            },
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "stop",
+              "label": "PCS Stop (S17)"
+            }
+          ],
+          "mode": "sequential",
+          "label": "PCS durdurma"
+        },
+        {
+          "system": "container-1",
+          "maneuver": "bsc_recovery",
+          "label": "Konteyner-1 BSC kurtarma (Stop→Start→Normal→Event Clear→Close)"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "bsc_recovery",
+          "label": "Konteyner-2 BSC kurtarma (Stop→Start→Normal→Event Clear→Close)"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "bsc_recovery",
+          "label": "Konteyner-3 BSC kurtarma (Stop→Start→Normal→Event Clear→Close)"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "bsc_recovery",
+          "label": "Konteyner-4 BSC kurtarma (Stop→Start→Normal→Event Clear→Close)"
+        },
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_earth_open",
+              "label": "H04 topraklama AÇ"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_earth_open",
+              "label": "H05 topraklama AÇ"
+            }
+          ],
+          "mode": "sequential",
+          "label": "RMU topraklama aç"
+        },
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_close",
+              "label": "H04 feeder KAPAT"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_close",
+              "label": "H05 feeder KAPAT"
+            }
+          ],
+          "mode": "sequential",
+          "label": "RMU H04/H05 kapat"
+        },
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "pcs"
+              ],
+              "command": "standby",
+              "label": "S19 Standby"
+            }
+          ],
+          "mode": "sequential",
+          "label": "PCS standby"
+        }
+      ]
+    }
+  ]
+}

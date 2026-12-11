@@ -7,6 +7,7 @@ import type {
   OperationRunDraft,
   OperationRunRecord,
   OperationRunStatus,
+  OperationStepUpdate,
 } from "@gd-monorepo/platform-commands";
 
 const CREATE_TABLE = `
@@ -34,6 +35,23 @@ const INSERT_RUN = `
 
 const UPDATE_STATUS = `
   UPDATE operation_runs SET status = $2, finished_at = $3 WHERE id = $1
+`;
+
+const UPDATE_STEP = `
+  UPDATE operation_runs
+  SET steps = jsonb_set(steps, '{state}', (
+    SELECT COALESCE(jsonb_agg(
+      CASE WHEN (elem->>'index')::int = $2 THEN
+        elem || jsonb_build_object('status', $3::text)
+             || CASE WHEN $4::text IS NOT NULL THEN jsonb_build_object('detail', $4::text) ELSE '{}'::jsonb END
+             || CASE WHEN $3::text = 'running' THEN jsonb_build_object('startedAt', now()::text)
+                     WHEN $3::text IN ('done','failed','cancelled') THEN jsonb_build_object('finishedAt', now()::text)
+                     ELSE '{}'::jsonb END
+      ELSE elem END
+    ), '[]'::jsonb)
+    FROM jsonb_array_elements(steps->'state') AS elem
+  ))
+  WHERE id = $1 AND jsonb_typeof(steps->'state') = 'array'
 `;
 
 const SELECT_COLUMNS = `
@@ -85,6 +103,12 @@ export class OperationRunStore implements IOperationRunStore {
   /** Komut — tabloyu oluşturur (idempotent). */
   async initialize(): Promise<void> {
     await this.db.execute(CREATE_TABLE);
+    // T-7/FR-5: `cancelled` terminal durumu CHECK kısıtına eklenir (migrasyon).
+    await this.db.execute(`
+      ALTER TABLE operation_runs DROP CONSTRAINT IF EXISTS operation_runs_status_check;
+      ALTER TABLE operation_runs ADD CONSTRAINT operation_runs_status_check
+        CHECK (status IN ('running', 'completed', 'failed', 'rolled_back', 'cancelled'));
+    `);
   }
 
   /** Komut — koşuyu running olarak yazar; hata → throw (fail-closed §8). */
@@ -117,12 +141,47 @@ export class OperationRunStore implements IOperationRunStore {
     return mapRow(row);
   }
 
-  /** Sorgu — en yeni koşular (startedAt DESC). */
-  async listRecent(limit: number): Promise<OperationRunRecord[]> {
+  /** Sorgu — en yeni koşular (startedAt DESC); limit + opsiyonel filtre (T-7). */
+  async listRecent(
+    limit: number,
+    filter: { kind?: string; status?: string; name?: string; offset?: number } = {},
+  ): Promise<OperationRunRecord[]> {
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (filter.kind) {
+      params.push(filter.kind);
+      where.push(`kind = $${params.length}`);
+    }
+    if (filter.status) {
+      params.push(filter.status);
+      where.push(`status = $${params.length}`);
+    }
+    if (filter.name) {
+      params.push(filter.name);
+      where.push(`name = $${params.length}`);
+    }
+    params.push(limit);
+    const limitIndex = params.length;
+    params.push(filter.offset ?? 0);
+    const offsetIndex = params.length;
     const rows = await this.db.query<RunRow>(
-      `${SELECT_COLUMNS} ORDER BY started_at DESC LIMIT $1`,
-      [limit],
+      `${SELECT_COLUMNS} ${where.length ? `WHERE ${where.join(" AND ")} ` : ""}ORDER BY started_at DESC LIMIT $${limitIndex} OFFSET $${offsetIndex}`,
+      params,
     );
     return rows.map(mapRow);
+  }
+
+  /**
+   * Komut — canlı adım geçişi (sekans motoru FR-2). `steps.state[]` içinde
+   * ilgili indeksi günceller; state dizisi yoksa (eski koşu) no-op.
+   * Hata throw eder — çağıran best-effort davranır.
+   */
+  async updateStep(id: string, update: OperationStepUpdate): Promise<void> {
+    await this.db.execute(UPDATE_STEP, [
+      id,
+      update.index,
+      update.status,
+      update.detail ?? null,
+    ]);
   }
 }

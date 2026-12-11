@@ -59,4 +59,9 @@ export interface CommandStep {
   telemetries?: Array<{ name: string; value: unknown; unit?: string }>;
   params?: Record<string, unknown>;
   timer?: CommandTimer;
+  /** UI etiketi (yalnız gösterim). */
+  label?: string;
+  description?: string;
+  /** Manuel onay adımı — `await_manual`; confirm ucu ile ilerler (FR-4). */
+  manual?: { text?: string };
 }

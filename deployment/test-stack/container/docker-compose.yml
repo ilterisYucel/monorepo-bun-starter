@@ -38,7 +38,9 @@ services:
       POSTGRES_PASSWORD: password
       POSTGRES_DB: battery
     volumes:
-      - timescale-data:/var/lib/postgresql/data
+      # Veri kökü DATA_ROOT env'inden gelir (varsayılan: ../data; USB: /mnt/gdssd/gd-stack).
+      # Site tier kendi diskinde kalır.
+      - ${DATA_ROOT:-../data}/${TIER}/timescale:/var/lib/postgresql/data
     networks:
       container-network:
         aliases: [timescaledb]
@@ -63,7 +65,7 @@ services:
       --save ""
       --appendonly no
     volumes:
-      - redis-data:/data
+      - ${DATA_ROOT:-../data}/${TIER}/redis:/data
     networks:
       container-network:
         aliases: [redis]
@@ -124,6 +126,8 @@ services:
         condition: service_healthy
       container-timescaledb:
         condition: service_healthy
+    # Taze DB init yarışında ilk bağlantı ECONNREFUSED olabilir — servis ölmesin.
+    restart: unless-stopped
     networks:
       - container-network
     logging: *logging
@@ -145,14 +149,38 @@ services:
       MANAGEMENT_RULES_PATH: /app/config/rules.json
       MANAGEMENT_EVALUATION_INTERVAL_MS: ${MANAGEMENT_EVALUATION_INTERVAL_MS:-10000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Container extension parametreleri (gdEmsContainer) — fail-fast, yoksa pasif.
+      SITE_PARAMS_PATH: /app/config-params/site-params.json
+      # Manevra/operasyon delegasyon kanalı (auto-saldırı FL-08/12 vb.)
+      FIELD_WEB_SERVICE_URL: ${FIELD_WEB_SERVICE_URL:-http://container-web-service:5001}
+      FIELD_INTERNAL_API_TOKEN: ${FIELD_INTERNAL_API_TOKEN:-}
     volumes:
       - ./rules:/app/config:ro
+      - ./params:/app/config-params:ro
       - ../stack/${TIER}/device-configs:/app/config-docker:ro
     depends_on:
       container-redis:
         condition: service_healthy
       container-device-service:
         condition: service_started
+    networks:
+      - container-network
+    logging: *logging
+
+  # Konteyner EMS konsolu — tek-dosya statik UI; /api kendi tier'ının
+  # web-service'ine proxy'lenir (apps/container, KONTEYNER-EMS-UI-MIMARISI UC-3).
+  container-web:
+    build:
+      context: ../../..
+      dockerfile: apps/container/deployment/Dockerfile
+    container_name: ${TIER}-web
+    environment:
+      NODE_ENV: production
+    ports:
+      - "${UI_PORT:-5081}:80"
+    depends_on:
+      container-web-service:
+        condition: service_healthy
     networks:
       - container-network
     logging: *logging
@@ -181,6 +209,7 @@ services:
       POSTGRES_DATABASE: battery
       DEVICE_CONFIG_DIR: /app/config-docker
       MANEUVER_CONFIG_DIR: /app/maneuver-config
+      FIELD_INTERNAL_API_TOKEN: ${FIELD_INTERNAL_API_TOKEN:-}
       TIMESCALE_CHUNK_INTERVAL: "6 hours"
       TIMESCALE_COMPRESS_AFTER: "6 hours"
       TIMESCALE_RETENTION_AFTER: "24 hours"
@@ -188,7 +217,7 @@ services:
       - "${WEB_PORT}:5001"
     volumes:
       - ../stack/${TIER}/device-configs:/app/config-docker:ro
-      - ./maneuvers:/app/maneuver-config:ro
+      - ../../../configs/maneuvers/container:/app/maneuver-config:ro
     depends_on:
       container-redis:
         condition: service_healthy
@@ -210,14 +239,14 @@ services:
   # Hub erişiminde `container_session` cookie'si agent'ın HUB_SECRET'ı ile imzalanır;
   # web-service aynı secret (=JWT_SECRET) ile stateless doğrular.
   container-agent:
-    image: ${AGENT_IMAGE:-ilterisyucel/zero-trust-application-channel-agent:1.0.0}
+    image: ${AGENT_IMAGE:-ilterisyucel/zero-trust-application-channel-agent:1.2.1}
     container_name: ${TIER}-agent
     environment:
       HUB_URL: http://hub-servis:5003
       PEER_ID: ${CONTAINER_ID:-container-1}
       PEER_TYPE: container
       SERVICE_ID: ${TUNNEL_SERVICE_ID:-container-api}
-      LOCAL_TARGET: http://container-web-service:5001
+      LOCAL_TARGET: ${AGENT_LOCAL_TARGET:-http://container-web:80}
       PEER_TOKEN: ${HUB_PEER_TOKEN:-dev-hub-peer-token}
       HUB_SECRET: ${JWT_SECRET:?JWT_SECRET zorunlu}
     networks:
@@ -228,10 +257,6 @@ services:
     restart: unless-stopped
     mem_limit: 64m
     logging: *logging
-
-volumes:
-  timescale-data:
-  redis-data:
 
 networks:
   container-network:

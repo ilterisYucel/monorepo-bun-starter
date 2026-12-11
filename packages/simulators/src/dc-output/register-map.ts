@@ -40,4 +40,6 @@ export const HOLDING = {
   CURRENT_LIMIT:    1,  // uint16, scale 0.1 (A) — default 1000 → 100.0A
   OV_THRESHOLD:     2,  // uint16, scale 0.1 (V)
   OC_THRESHOLD:     3,  // uint16, scale 0.1 (A)
+  // SANAL — gerçek DC block kalibrasyon isteği register'ı gelince düzeltilecek.
+  CALIBRATION_REQUEST: 10, // uint16 — 1 = tam şarj kalibrasyon isteği
 } as const;

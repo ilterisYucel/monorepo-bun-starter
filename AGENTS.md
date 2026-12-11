@@ -20,6 +20,7 @@ bun run test:mutation           # StrykerJS — yalnız değişen dosyalarda mut
 bun run test:e2e                # Playwright (requires docker stack)
 bun run test:perf               # k6 smoke tests
 bun run spec:check <dosya...>   # SPEC/KAPANIŞ doküman lint'i (şablon + ID + GWT + referans kapısı)
+bun run data:usage              # konteyner başına TimescaleDB boyutu + günlük büyüme
 bun run test:inventory          # Test envanterini test dosyalarından OTOMATİK üretir (docs/roadmap/test-envanteri.otomatik.md)
 nx run <proj>:test              # Single project tests
 nx run <proj>:<target>          # Run any Nx target

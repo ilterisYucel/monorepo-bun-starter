@@ -10,8 +10,8 @@ import { ManeuverRegistry } from "./maneuver-registry";
 /**
  * A3 migrasyon sözleşmesi (KOMUT-MANEVRA-OPERASYON §5, A3):
  *
- * - Tier config dosyaları (deployment/v2/dev/container/maneuvers ve
- *   deployment/v2/dev/site/maneuvers) fail-fast yüklenir (bozuk kayıt → THROW;
+ * - Tier config dosyaları (configs/maneuvers/container ve
+ *   configs/maneuvers/site) fail-fast yüklenir (bozuk kayıt → THROW;
  *   servis açılmaz).
  * - Konteyner kataloğu İP-1/İP-2 temizliğinin birebir yansımasıdır:
  *   BSC charge/discharge YOK (K12); koruma kartları kurallara taşındı (K-A5);

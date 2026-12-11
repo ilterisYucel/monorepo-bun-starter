@@ -17,6 +17,8 @@ import type {
   OperationRunResult,
   OperationRunStatus,
   OperationStepOutcome,
+  OperationStepState,
+  OperationStepStatus,
   ResolvedCommandStep,
 } from "./operation-executor-contracts";
 
@@ -104,6 +106,12 @@ interface ResolvedStepResult {
 
 const DIVIDE_TOTAL = "{{divideTotal}}";
 
+/** Aktif koşu kontrolü — iptal bayrağı + manuel onay bekleyicileri (FR-4/FR-5). */
+interface RunControl {
+  cancelled: boolean;
+  confirmers: Map<number, () => void>;
+}
+
 /** Uzak (tünel) adım üst sınırı — askıda kalan stream run'ı kilitlemesin. */
 const DEFAULT_REMOTE_TIMEOUT_MS = 120_000;
 
@@ -144,6 +152,10 @@ export class OperationExecutor {
   private readonly logger: OperationAuditLogger | undefined;
   private readonly now: () => Date;
   private readonly generateId: () => string;
+  /** Aktif koşular — iptal + manuel onay kanalı. */
+  private readonly activeRuns = new Map<string, RunControl>();
+  /** Aktif koşu kimlikleri — aynı isimde ikinci eşzamanlı koşuyu reddetmek için. */
+  private readonly activeNames = new Set<string>();
 
   constructor(config: OperationExecutorConfig) {
     this.registry = config.registry;
@@ -157,9 +169,36 @@ export class OperationExecutor {
     this.generateId = config.generateId ?? (() => crypto.randomUUID());
   }
 
+  /** Komut — aktif koşuyu iptal eder (FR-5). Aktif değilse false. */
+  cancel(runId: string): boolean {
+    const control = this.activeRuns.get(runId);
+    if (!control) return false;
+    control.cancelled = true;
+    for (const resolve of control.confirmers.values()) resolve();
+    control.confirmers.clear();
+    return true;
+  }
+
+  /** Komut — `await_manual` adımı onaylar (FR-4). Bekleyen yoksa false. */
+  confirmStep(runId: string, index: number): boolean {
+    const control = this.activeRuns.get(runId);
+    const resolve = control?.confirmers.get(index);
+    if (!control || !resolve) return false;
+    control.confirmers.delete(index);
+    resolve();
+    return true;
+  }
+
+  /** Manuel onay bekler; iptal edilirse false döner (FR-4/FR-5). */
+  private waitConfirm(control: RunControl | undefined, index: number): Promise<boolean> {
+    if (!control) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      control.confirmers.set(index, () => resolve(!control.cancelled));
+    });
+  }
+
   /** Komut — manevra veya operasyonu yürütür, koşu sonucunu döner. */
-  async execute(
-    kind: "maneuver" | "operation",
+  async execute(    kind: "maneuver" | "operation",
     name: string,
     params: Record<string, unknown> = {},
     options: ExecuteOptions = {},
@@ -195,6 +234,20 @@ export class OperationExecutor {
       }
     }
 
+    // Aynı isimli koşu zaten aktifse ikincisi REDDEDİLİR: otomasyon (kurtarma
+    // kuralı) ile operatörün elle başlattığı koşu iç içe geçip aynı cihazlara
+    // çakışan komut basmasın (ör. fl06_recovery kendi fault temizliğiyle
+    // "fault çözüldü" kenarını yeniden üretir).
+    const runKey = `${kind}:${name}`;
+    if (this.activeNames.has(runKey)) {
+      await this.audit("operation_duplicate_rejected", "warn", { kind, name });
+      return this.rejected(name, kind, "already_running");
+    }
+    // Rezervasyon await'lerden ÖNCE eklenir — eşzamanlı ikinci istek yarışamaz;
+    // tüm çıkış yolları (erken rejected dahil) dış finally'de serbest bırakır.
+    this.activeNames.add(runKey);
+    try {
+
     const runId = this.generateId();
     const startedAt = this.now().toISOString();
     const draft: OperationRunDraft = {
@@ -208,6 +261,7 @@ export class OperationExecutor {
       steps: {
         definition: record,
         params,
+        state: this.initialStepStates(kind, record),
         // UC-13: uzak hedef (varsa) — koşuların istasyona göre ayrıştırılması için kalıcı.
         ...(options.remoteSystem !== undefined ? { remoteSystem: options.remoteSystem } : {}),
       },
@@ -230,34 +284,56 @@ export class OperationExecutor {
       ? { durationMs: options.timer.durationSeconds * 1000 }
       : undefined;
 
-    const { outcomes, success, rolledBack } = await this.runRecord(
-      kind,
-      record,
-      params,
-      options.deviceIds,
-      defaultTimer,
-      options.remoteSystem,
-      options.remoteTimeoutMs,
-    );
+    const control: RunControl = { cancelled: false, confirmers: new Map() };
+    this.activeRuns.set(runId, control);
+    let result: {
+      outcomes: OperationStepOutcome[];
+      success: boolean;
+      rolledBack: boolean;
+      cancelled: boolean;
+    };
+    try {
+      result = await this.runRecord(
+        runId,
+        kind,
+        record,
+        params,
+        options.deviceIds,
+        defaultTimer,
+        options.remoteSystem,
+        options.remoteTimeoutMs,
+        control,
+      );
+    } finally {
+      this.activeRuns.delete(runId);
+    }
+    const { outcomes, success, rolledBack, cancelled } = result;
 
-    const status: OperationRunStatus = rolledBack
-      ? "rolled_back"
-      : success
-        ? "completed"
-        : "failed";
-    await this.audit(
-      rolledBack
-        ? "operation_rolled_back"
+    const status: OperationRunStatus = cancelled
+      ? "cancelled"
+      : rolledBack
+        ? "rolled_back"
         : success
-          ? "operation_completed"
-          : "operation_failed",
-      rolledBack ? "warn" : success ? "info" : "error",
+          ? "completed"
+          : "failed";
+    await this.audit(
+      cancelled
+        ? "operation_cancelled"
+        : rolledBack
+          ? "operation_rolled_back"
+          : success
+            ? "operation_completed"
+            : "operation_failed",
+      cancelled || rolledBack ? "warn" : success ? "info" : "error",
       { runId, kind, name },
     );
 
     await this.finishBestEffort(runId, status, outcomes);
 
     return { runId, kind, name, status, outcomes };
+    } finally {
+      this.activeNames.delete(runKey);
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -265,6 +341,7 @@ export class OperationExecutor {
   // --------------------------------------------------------------------------
 
   private async runRecord(
+    runId: string,
     kind: "maneuver" | "operation",
     record: ManeuverRecord | OperationRecord,
     params: Record<string, unknown>,
@@ -272,21 +349,24 @@ export class OperationExecutor {
     defaultTimer: { durationMs: number } | undefined,
     remoteSystem: string | undefined,
     remoteTimeoutMs: number | undefined,
+    control: RunControl,
   ): Promise<{
     outcomes: OperationStepOutcome[];
     success: boolean;
     rolledBack: boolean;
+    cancelled: boolean;
   }> {
     if (kind === "maneuver") {
-      const { outcomes, success, rolledBack } = await this.runManeuver(
+      return this.runManeuver(
         record as ManeuverRecord,
         params,
         group,
         defaultTimer,
+        runId,
+        control,
       );
-      return { outcomes, success, rolledBack };
     }
-    return this.runOperation(record as OperationRecord, params, group, defaultTimer, remoteSystem, remoteTimeoutMs);
+    return this.runOperation(record as OperationRecord, params, group, defaultTimer, remoteSystem, remoteTimeoutMs, runId, control);
   }
 
   /** Manevra adım setini yürütür; onFailure rollback ise kompanzasyonu yapar. */
@@ -295,26 +375,32 @@ export class OperationExecutor {
     params: Record<string, unknown>,
     group: string[] | undefined,
     defaultTimer: { durationMs: number } | undefined = undefined,
+    runId?: string,
+    control?: RunControl,
   ): Promise<{
     outcomes: OperationStepOutcome[];
     success: boolean;
     rolledBack: boolean;
+    cancelled: boolean;
   }> {
-    const { outcomes, success, succeededTargets } = await this.runStepList(
+    const { outcomes, success, succeededTargets, cancelled } = await this.runStepList(
       record.steps,
       record.mode,
       record.onFailure ?? "stop",
       params,
       group,
       defaultTimer,
+      runId,
+      control,
     );
 
     let rolledBack = false;
-    if (!success && record.onFailure === "rollback") {
+    // İptal hatа değildir: rollback ÇALIŞMAZ (FR-5).
+    if (!success && !cancelled && record.onFailure === "rollback") {
       rolledBack = true;
       await this.runRollbackSteps(record.rollbackSteps ?? [], succeededTargets, record.mode);
     }
-    return { outcomes, success, rolledBack };
+    return { outcomes, success, rolledBack, cancelled };
   }
 
   /** Operasyon adımlarını yürütür; üst rollback listesini yönetir. */
@@ -325,20 +411,38 @@ export class OperationExecutor {
     defaultTimer: { durationMs: number } | undefined,
     remoteSystem: string | undefined,
     remoteTimeoutMs: number | undefined,
+    runId?: string,
+    control?: RunControl,
   ): Promise<{
     outcomes: OperationStepOutcome[];
     success: boolean;
     rolledBack: boolean;
+    cancelled: boolean;
   }> {
     const stepOutcomes: Array<{ ok: boolean; outcome: OperationStepOutcome }> = [];
     const runOne = async (step: OperationStep, index: number): Promise<void> => {
+      if ("manual" in step && step.manual) {
+        await this.reportStep(runId, index, "await_manual");
+        const ok = await this.waitConfirm(control, index);
+        if (!ok) {
+          await this.reportStep(runId, index, "cancelled");
+          stepOutcomes.push({
+            ok: false,
+            outcome: { stepIndex: index, success: false, reason: "cancelled" },
+          });
+          return;
+        }
+      }
+      await this.reportStep(runId, index, "running");
       const outcome = await this.runOperationStep(step, index, params, group, defaultTimer, remoteSystem, remoteTimeoutMs);
+      await this.reportStep(runId, index, outcome.success ? "done" : "failed", outcome.reason);
       stepOutcomes.push({ ok: outcome.success, outcome });
     };
 
     if (record.mode === "sequential") {
       await record.steps.reduce(async (prev, step, index) => {
         await prev;
+        if (control?.cancelled) return;
         const stopped =
           stepOutcomes.some((r) => !r.ok) &&
           (record.onFailure ?? "stop") === "stop";
@@ -349,9 +453,20 @@ export class OperationExecutor {
       await Promise.allSettled(record.steps.map((step, i) => runOne(step, i)));
     }
 
+    // İptal edilen koşuda başlamamış adımlar `cancelled` işaretlenir (FR-5).
+    if (control?.cancelled) {
+      const seen = new Set(stepOutcomes.map((r) => r.outcome.stepIndex));
+      await Promise.all(
+        record.steps.map((_step, i) =>
+          seen.has(i) ? Promise.resolve() : this.reportStep(runId, i, "cancelled"),
+        ),
+      );
+    }
+
     const success = stepOutcomes.every((r) => r.ok);
+    const cancelled = control?.cancelled === true;
     let rolledBack = false;
-    if (!success && record.onFailure === "rollback") {
+    if (!success && !cancelled && record.onFailure === "rollback") {
       rolledBack = true;
       await this.runOperationRollback(record, stepOutcomes, remoteSystem, remoteTimeoutMs);
     }
@@ -359,6 +474,7 @@ export class OperationExecutor {
       outcomes: stepOutcomes.map((r) => r.outcome),
       success,
       rolledBack,
+      cancelled,
     };
   }
 
@@ -452,10 +568,13 @@ export class OperationExecutor {
     params: Record<string, unknown>,
     group: string[] | undefined,
     defaultTimer: { durationMs: number } | undefined = undefined,
+    runId?: string,
+    control?: RunControl,
   ): Promise<{
     outcomes: OperationStepOutcome[];
     success: boolean;
     succeededTargets: string[];
+    cancelled: boolean;
   }> {
     const resolvedPerStep = await Promise.all(
       steps.map((step) => this.resolveStep(step, params, group, defaultTimer)),
@@ -469,6 +588,21 @@ export class OperationExecutor {
       resolvedList: ResolvedCommandStep[],
       stepIndex: number,
     ): Promise<boolean> => {
+      if (step.manual) {
+        await this.reportStep(runId, stepIndex, "await_manual");
+        const confirmed = await this.waitConfirm(control, stepIndex);
+        if (!confirmed) {
+          await this.reportStep(runId, stepIndex, "cancelled");
+          outcomes.push({
+            stepIndex,
+            command: step.command,
+            success: false,
+            reason: "cancelled",
+          });
+          return false;
+        }
+      }
+      await this.reportStep(runId, stepIndex, "running");
       if (resolvedList.length === 0) {
         outcomes.push({
           stepIndex,
@@ -477,6 +611,7 @@ export class OperationExecutor {
           success: false,
           reason: "no_available_targets",
         });
+        await this.reportStep(runId, stepIndex, "failed", "no_available_targets");
         return false;
       }
 
@@ -496,15 +631,19 @@ export class OperationExecutor {
         return result.success;
       };
 
-      if (mode === "parallel") {
-        const settled = await Promise.allSettled(resolvedList.map(runOne));
-        return settled.every((r) => r.status === "fulfilled" && r.value);
-      }
-      return resolvedList.reduce(async (prev, resolved) => {
-        const acc = await prev;
-        const ok = await runOne(resolved);
-        return acc && ok;
-      }, Promise.resolve(true));
+      const ok =
+        mode === "parallel"
+          ? (await Promise.allSettled(resolvedList.map(runOne))).every(
+              (r) => r.status === "fulfilled" && r.value,
+            )
+          : await resolvedList.reduce(async (prev, resolved) => {
+              const acc = await prev;
+              const one = await runOne(resolved);
+              return acc && one;
+            }, Promise.resolve(true));
+      const reason = outcomes.find((o) => o.stepIndex === stepIndex && !o.success)?.reason;
+      await this.reportStep(runId, stepIndex, ok ? "done" : "failed", ok ? undefined : reason);
+      return ok;
     };
 
     if (mode === "sequential") {
@@ -512,7 +651,7 @@ export class OperationExecutor {
       // AGENTS async-loop kuralı: for...of + await YASAK — reduce zinciri.
       await steps.reduce(async (prev, step, stepIndex) => {
         const acc = await prev;
-        if (acc.stop) return acc;
+        if (acc.stop || control?.cancelled) return { stop: true };
         const ok = await executeStep(step, resolvedPerStep[stepIndex]!, stepIndex);
         return { stop: !ok && stopEarly };
       }, Promise.resolve({ stop: false }));
@@ -524,11 +663,64 @@ export class OperationExecutor {
       );
     }
 
+    // İptal edilen koşuda başlamamış adımlar `cancelled` işaretlenir (FR-5).
+    if (control?.cancelled) {
+      const started = new Set(outcomes.map((o) => o.stepIndex));
+      await Promise.all(
+        steps.map((_step, i) =>
+          started.has(i) ? Promise.resolve() : this.reportStep(runId, i, "cancelled"),
+        ),
+      );
+    }
+
     return {
       outcomes,
       success: outcomes.filter((o) => !o.success).length === 0,
       succeededTargets,
+      cancelled: control?.cancelled === true,
     };
+  }
+
+  /** Koşu başında adım listesi — pending durumları (FR-1). */
+  private initialStepStates(
+    kind: "maneuver" | "operation",
+    record: ManeuverRecord | OperationRecord,
+  ): OperationStepState[] {
+    if (kind === "maneuver") {
+      return (record as ManeuverRecord).steps.map((step, index) => ({
+        index,
+        label: step.label ?? step.command ?? `step ${index + 1}`,
+        status: "pending",
+      }));
+    }
+    return (record as OperationRecord).steps.map((step, index) => {
+      const label =
+        "system" in step
+          ? `${step.system} · ${step.maneuver}`
+          : "maneuver" in step
+            ? step.maneuver
+            : (step.label ?? `commands ${index + 1}`);
+      return { index, label, status: "pending" as const };
+    });
+  }
+
+  /** Adım geçişini yaz — best-effort; durum kaybı koşuyu düşürmez. */
+  private async reportStep(
+    runId: string | undefined,
+    index: number,
+    status: OperationStepStatus,
+    detail?: string,
+  ): Promise<void> {
+    if (!runId || typeof this.runs.updateStep !== "function") return;
+    try {
+      await this.runs.updateStep(runId, {
+        index,
+        status,
+        ...(detail !== undefined ? { detail } : {}),
+      });
+    } catch {
+      // best-effort: canlı durum yazımı yürütmeyi etkilemez
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -693,7 +885,9 @@ export class OperationExecutor {
     executeParams: Record<string, unknown>,
     count: number,
   ): Record<string, unknown> | undefined {
-    if (!stepParams) return undefined;
+    // Adımın kendi params'ı yoksa run-level params komut şablonlarına akar
+    // ({{powerKw}} gibi) — aksi halde missing_param oluşur.
+    if (!stepParams) return { ...executeParams };
     const resolved: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(stepParams)) {
       if (value === DIVIDE_TOTAL) {

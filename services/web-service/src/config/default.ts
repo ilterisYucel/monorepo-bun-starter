@@ -203,6 +203,12 @@ export interface HubConsumerConnection {
   readonly baseUrl: string;
   readonly token: string;
   readonly wsUrl: string;
+  /**
+   * Hub erişim isteği üst sınırı (ms). Kaybolan tünel yanıtı stream slotunu
+   * SONSUZA kadar tutmasın (agent/hub stream penceresi dolar ve tüm remote
+   * adımlar yanıtsız kalır) — süre dolunca istek iptal edilir, slot açılır.
+   */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -226,6 +232,7 @@ export function hubConsumerConfig(
     baseUrl: normalized,
     token,
     wsUrl: `${normalized.replace(/^http/, "ws")}/ws/consumer`,
+    timeoutMs: loader.get<number | undefined>("tunnel.accessTimeoutMs") ?? 90_000,
   };
 }
 

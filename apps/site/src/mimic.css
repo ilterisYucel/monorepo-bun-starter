@@ -1,0 +1,129 @@
+/* NOVA mimic styles. Every colour is a token; override them on .nm (or a parent) to theme.
+   Rule of thumb (ISA-101): normal equipment stays grey, hue appears only for abnormal states. */
+.nm{
+  --nm-fg:#18212a; --nm-muted:#53606b; --nm-dim:#86919b; --nm-line:#c2cad1; --nm-line2:#d5dbe0;
+  --nm-panel:#f3f5f6; --nm-panel2:#e9edf0; --nm-sym:#f3f5f6;
+  --nm-live:#24303b; --nm-dead:#adb6be; --nm-sel:#1d6fd0;
+  --nm-alarm:#c4321d; --nm-warn:#a87300; --nm-maint:#6f4fb3; --nm-cold:#1f62c9;
+  --nm-seq-rgb:22,112,168; --nm-hot-rgb:206,46,28; --nm-cold-rgb:31,98,201; --nm-mid-rgb:120,132,142;
+  --nm-flow-dis:#d0781c; --nm-flow-chg:#0f9a88;
+  --nm-font:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+  --nm-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  display:block; width:100%; height:auto;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .nm{
+  --nm-fg:#dbe2e8; --nm-muted:#8e9aa5; --nm-dim:#5f6b76; --nm-line:#2b343c; --nm-line2:#222a31;
+  --nm-panel:#151a1f; --nm-panel2:#1a2026; --nm-sym:#151a1f;
+  --nm-live:#c9d3dc; --nm-dead:#3b444d; --nm-sel:#6cb4ff;
+  --nm-alarm:#ff6a4d; --nm-warn:#efb93a; --nm-maint:#b39cf0; --nm-cold:#5aa7ff;
+  --nm-seq-rgb:86,176,228; --nm-hot-rgb:255,92,64; --nm-cold-rgb:80,160,255; --nm-mid-rgb:150,165,178; --nm-flow-dis:#f2a24a; --nm-flow-chg:#3fd3bf}}
+:root[data-theme="dark"] .nm{
+  --nm-fg:#dbe2e8; --nm-muted:#8e9aa5; --nm-dim:#5f6b76; --nm-line:#2b343c; --nm-line2:#222a31;
+  --nm-panel:#151a1f; --nm-panel2:#1a2026; --nm-sym:#151a1f;
+  --nm-live:#c9d3dc; --nm-dead:#3b444d; --nm-sel:#6cb4ff;
+  --nm-alarm:#ff6a4d; --nm-warn:#efb93a; --nm-maint:#b39cf0; --nm-cold:#5aa7ff;
+  --nm-seq-rgb:86,176,228; --nm-hot-rgb:255,92,64; --nm-cold-rgb:80,160,255; --nm-mid-rgb:150,165,178; --nm-flow-dis:#f2a24a; --nm-flow-chg:#3fd3bf}
+
+.nm text{font-family:var(--nm-font)}
+.nm .nm-t{font-size:10.5px;fill:var(--nm-muted);font-weight:500}
+.nm .nm-t8{font-size:9px;fill:var(--nm-dim);font-weight:600;letter-spacing:.04em}
+.nm .nm-th{font-size:13px;fill:var(--nm-fg);font-weight:700;letter-spacing:.02em}
+.nm .nm-tv{font-family:var(--nm-mono);font-size:10.2px;fill:var(--nm-fg)}
+.nm .nm-tvm{font-family:var(--nm-mono);font-size:10.2px;fill:var(--nm-muted)}
+.nm .nm-tst{font-size:10px;font-weight:700;letter-spacing:.05em;fill:var(--nm-fg)}
+.nm .nm-ust{font-size:10px;font-weight:700;letter-spacing:.07em;fill:var(--nm-dim)}
+.nm .nm-ust.nm-sev-cold{fill:var(--nm-cold)} .nm .nm-ust.nm-sev-alarm{fill:var(--nm-alarm)} .nm .nm-ust.nm-sev-warn{fill:var(--nm-warn)} .nm .nm-ust.nm-sev-maint{fill:var(--nm-maint)}
+
+/* conductors */
+.nm .nm-cond{fill:none;stroke:var(--nm-dead);stroke-width:1.6;stroke-dasharray:4 3}
+.nm .nm-cond.nm-live{stroke:var(--nm-live);stroke-dasharray:none}
+.nm .nm-cond.nm-earthed{stroke:var(--nm-maint);stroke-dasharray:2 3}
+.nm .nm-mv{stroke-width:2.4}
+.nm .nm-bus{stroke-width:3.4}
+/* power flow: dashes travel along the path. Path direction = battery → grid. Discharge runs forward, charge runs backward. */
+.nm .nm-fl{fill:none;stroke-width:3;stroke-dasharray:3 9;stroke-linecap:round;stroke-linejoin:round;opacity:0;pointer-events:none}
+.nm .nm-fl.nm-on{opacity:.95}
+.nm .nm-fl.nm-dis{stroke:var(--nm-flow-dis);animation:nm-flow 0.9s linear infinite}
+.nm .nm-fl.nm-aux{stroke:var(--nm-flow-aux,#7d8fa3);stroke-width:2;animation:nm-flow 1.4s linear infinite}
+.nm .nm-fl.nm-chg{stroke:var(--nm-flow-chg);animation:nm-flow 0.9s linear infinite reverse}
+@keyframes nm-flow{to{stroke-dashoffset:-12}}
+.nm .nm-flowtag{font:700 10.5px var(--nm-font);letter-spacing:.08em;fill:var(--nm-dim)}
+.nm .nm-flowtag.nm-dis{fill:var(--nm-flow-dis)} .nm .nm-flowtag.nm-chg{fill:var(--nm-flow-chg)}
+.nm .nm-motor circle{fill:var(--nm-panel);stroke:var(--nm-muted);stroke-width:1}
+.nm .nm-motor text{font:700 7px var(--nm-font);fill:var(--nm-muted)}
+
+/* station */
+.nm .nm-cell{fill:var(--nm-panel2);stroke:var(--nm-line);stroke-width:1}
+.nm .nm-cellhit{fill:transparent;stroke:transparent;stroke-width:2;cursor:pointer;outline:none}
+.nm .nm-cellhit:hover,.nm .nm-cellhit:focus-visible{stroke:var(--nm-sel)}
+.nm .nm-vt{fill:none;stroke:var(--nm-live);stroke-width:1.3}
+.nm .nm-ct{fill:none;stroke:var(--nm-live);stroke-width:1.3}
+.nm .nm-poi{fill:var(--nm-sym);stroke:var(--nm-live);stroke-width:1.6}
+.nm .nm-esl{stroke:var(--nm-muted);stroke-width:1.7;stroke-linecap:round}
+.nm .nm-esd{fill:var(--nm-muted)}
+.nm .nm-esw.nm-closed .nm-esx{fill:var(--nm-maint)}
+.nm .nm-esw:not(.nm-closed) .nm-bc,.nm .nm-esw.nm-closed .nm-bo{display:none}
+.nm .nm-esw.nm-closed .nm-esl{stroke:var(--nm-maint);stroke-width:2}
+.nm .nm-esw.nm-closed .nm-esd{fill:var(--nm-maint)}
+
+/* switches */
+.nm .nm-sw .nm-bd{stroke:var(--nm-live);stroke-width:1.4;fill:var(--nm-live)}
+.nm .nm-sw .nm-tm{stroke:var(--nm-live);stroke-width:1.6}
+.nm .nm-sw.nm-open .nm-bd{fill:var(--nm-sym)}
+.nm .nm-sw.nm-tripped .nm-bd{fill:var(--nm-sym);stroke:var(--nm-warn);stroke-width:2}
+.nm .nm-sw.nm-tripped{animation:nm-blink 1.2s steps(2,start) infinite}
+.nm .nm-lbs .nm-bl{stroke:var(--nm-live);stroke-width:2;stroke-linecap:round}
+.nm .nm-lbs .nm-dot{fill:var(--nm-live)}
+.nm .nm-lbs.nm-open .nm-bc,.nm .nm-lbs:not(.nm-open) .nm-bo{display:none}
+
+/* equipment */
+.nm .nm-cont{fill:var(--nm-panel2);stroke:var(--nm-muted);stroke-width:1.3}
+.nm .nm-cast{fill:var(--nm-muted)}
+.nm .nm-div{stroke:var(--nm-muted);stroke-width:1}
+.nm .nm-pcsbox{fill:var(--nm-panel2);stroke:var(--nm-muted);stroke-width:1.2;transition:stroke .3s}
+.nm .nm-rmubox{fill:none;stroke:var(--nm-line);stroke-width:1;stroke-dasharray:3 2}
+.nm .nm-isym{fill:none;stroke:var(--nm-muted);stroke-width:1}
+.nm .nm-trc{fill:none;stroke:var(--nm-dead);stroke-width:1.6}
+.nm .nm-trc.nm-live{stroke:var(--nm-live)}
+.nm .nm-trc.nm-earthed{stroke:var(--nm-maint)}
+.nm .nm-bankfill{fill:transparent;transition:fill .6s}
+.nm .nm-bankfill.nm-sev-warn{fill:color-mix(in srgb,var(--nm-warn) 15%,transparent)}
+.nm .nm-bankfill.nm-sev-alarm{fill:color-mix(in srgb,var(--nm-alarm) 17%,transparent)}
+.nm .nm-bankfill.nm-sev-cold{fill:color-mix(in srgb,var(--nm-cold) 15%,transparent)}
+.nm .nm-bo{fill:none;stroke-width:2;opacity:0}
+.nm .nm-bo.nm-sev-warn{stroke:var(--nm-warn);opacity:1}
+.nm .nm-bo.nm-sev-cold{stroke:var(--nm-cold);opacity:1}
+.nm .nm-bo.nm-sev-alarm{stroke:var(--nm-alarm);opacity:1;animation:nm-pulse 1.4s ease-in-out infinite}
+.nm .nm-socbg{fill:var(--nm-line2)}
+.nm .nm-socfg{fill:var(--nm-live);transition:width .6s}
+.nm .nm-rack{stroke:var(--nm-line);stroke-width:.8}
+.nm .nm-rack.nm-sev-cold{stroke:var(--nm-cold);stroke-width:1.6}
+.nm .nm-rack.nm-sev-alarm{stroke:var(--nm-alarm);stroke-width:2}
+.nm .nm-pcs.nm-fault .nm-pcsbox{stroke:var(--nm-alarm);stroke-width:2;fill:color-mix(in srgb,var(--nm-alarm) 12%,var(--nm-panel2))}
+.nm .nm-pcs.nm-fault .nm-tst{fill:var(--nm-alarm)}
+.nm .nm-pcs.nm-lim .nm-pcsbox{stroke:var(--nm-warn);stroke-width:1.8}
+.nm .nm-pcs.nm-lim .nm-tst{fill:var(--nm-warn)}
+.nm .nm-pcs.nm-off{opacity:.5}
+
+/* units */
+.nm .nm-unit{cursor:pointer;outline:none}
+.nm .nm-hit{fill:transparent}
+.nm .nm-selbox{fill:none;stroke:var(--nm-sel);stroke-width:1.6;opacity:0}
+.nm .nm-unit:hover .nm-selbox{opacity:.35}
+.nm .nm-unit:focus-visible .nm-selbox{opacity:.7}
+.nm .nm-unit.nm-sel .nm-selbox{opacity:1}
+.nm .nm-unit.nm-maint .nm-cont,.nm .nm-unit.nm-maint .nm-pcsbox{stroke-dasharray:4 3}
+.nm .nm-hatch{opacity:0}
+.nm .nm-unit.nm-maint .nm-hatch{opacity:1}
+.nm .nm-unit.nm-isolated .nm-cont,.nm .nm-unit.nm-isolated .nm-pcsbox{stroke:var(--nm-alarm);stroke-dasharray:5 3}
+.nm .nm-hatchline{stroke:var(--nm-maint);stroke-width:1.2;opacity:.35}
+
+@keyframes nm-pulse{50%{opacity:.35}}
+@keyframes nm-blink{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.nm *{animation:none!important;transition:none!important}}
+
+.nm .nm-auxbox{fill:var(--nm-panel,transparent);stroke:var(--nm-line);stroke-width:1.2}
+.nm .nm-auxp{cursor:pointer}
+.nm .nm-auxp:hover .nm-auxbox,.nm .nm-auxp:focus-visible .nm-auxbox{stroke:var(--nm-sel,#2f7dd1);stroke-width:2}
+.nm [data-target]{cursor:pointer}
+.nm .nm-pcs[data-target]:hover .nm-pcsbox{stroke-width:2}

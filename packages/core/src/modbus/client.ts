@@ -9,7 +9,15 @@ export interface ModbusClientConfig {
   host: string;
   port: number;
   slaveId?: number;
+  /** Bağlanma zaman aşımı (ms) — varsayılan 3000. */
   timeout?: number;
+  /**
+   * İstek başına yanıt zaman aşımı (ms) — varsayılan 5000.
+   * Yanıt kaybolursa soket yok edilir ve istek net hatayla biter; aksi halde
+   * jsmodbus mutex'i kilitli kalıp cihazın polling'i ve komut doğrulaması
+   * okumaları SONSUZA KADAR asılı kalır.
+   */
+  requestTimeoutMs?: number;
 }
 
 export class ModbusTcpClient implements IModbusClient {
@@ -29,8 +37,13 @@ export class ModbusTcpClient implements IModbusClient {
     this.client = new JSModbusClient(this.socket);
 
     return new Promise((resolve, reject) => {
+      const socket = this.socket;
       const connectTimeout = setTimeout(() => {
-        this.socket!.destroy();
+        try {
+          socket?.destroy();
+        } catch {
+          // soket zaten kapanmış — yoksay
+        }
         reject(
           new Error(
             `Modbus connection timeout: ${this.config.timeout ?? 3000}ms`,
@@ -53,6 +66,34 @@ export class ModbusTcpClient implements IModbusClient {
 
       this.socket!.connect(this.config.port, this.config.host);
     });
+  }
+
+  /**
+   * Sorgu — tek Modbus isteğini zaman aşımıyla sarar. Süre dolarsa soket yok
+   * edilir (bağlantı düşer → sonraki okuma yeniden bağlanır) ve istek
+   * "Modbus request timeout" hatasıyla reddedilir. Tek bir kaçak yanıt tüm
+   * cihaz hattını kilitleyemez.
+   */
+  private async request<T>(op: string, call: () => Promise<T>): Promise<T> {
+    const limitMs = this.config.requestTimeoutMs ?? 5000;
+    const pending = call();
+    // Timeout kaybeden promise'in reddi yutulmaz → unhandled rejection olmasın.
+    pending.catch(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        // Soketi istek ORTASINDA yok etmek jsmodbus'un kapanış işleyicisini
+        // kırıp worker'ı kilitleyebiliyor: bağlantıyı "düşmüş" işaretle,
+        // temizliği bir sonraki ensureConnected/reconnect yapsın.
+        this.connected = false;
+        reject(new Error(`Modbus request timeout: ${limitMs}ms (${op})`));
+      }, limitMs);
+    });
+    try {
+      return await Promise.race([pending, timeout]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   private installLifecycleListeners(): void {
@@ -106,7 +147,9 @@ export class ModbusTcpClient implements IModbusClient {
   ): Promise<number[]> {
     if (!this.connected) throw new Error("Not connected");
     try {
-      const result = await this.client!.readHoldingRegisters(address, count);
+      const result = await this.request("readHoldingRegisters", () =>
+        this.client!.readHoldingRegisters(address, count),
+      );
       const data = result.response.body.valuesAsArray;
       return data as number[];
     } catch (error) {
@@ -117,7 +160,9 @@ export class ModbusTcpClient implements IModbusClient {
   async writeSingleRegister(address: number, value: number): Promise<void> {
     if (!this.connected) throw new Error("Not connected");
     try {
-      await this.client!.writeSingleRegister(address, value);
+      await this.request("writeSingleRegister", () =>
+        this.client!.writeSingleRegister(address, value),
+      );
     } catch (error) {
       throw new Error(`Write single register failed: ${error}`);
     }
@@ -129,7 +174,9 @@ export class ModbusTcpClient implements IModbusClient {
   ): Promise<void> {
     if (!this.connected) throw new Error("Not connected");
     try {
-      await this.client!.writeMultipleRegisters(address, values);
+      await this.request("writeMultipleRegisters", () =>
+        this.client!.writeMultipleRegisters(address, values),
+      );
     } catch (error) {
       throw new Error(`Write multiple registers failed: ${error}`);
     }
@@ -142,7 +189,9 @@ export class ModbusTcpClient implements IModbusClient {
   async readInputRegisters(address: number, count: number): Promise<number[]> {
     if (!this.connected) throw new Error("Not connected");
     try {
-      const result = await this.client!.readInputRegisters(address, count);
+      const result = await this.request("readInputRegisters", () =>
+        this.client!.readInputRegisters(address, count),
+      );
       const data = result.response.body.valuesAsArray;
       return data as number[];
     } catch (error) {
@@ -157,7 +206,9 @@ export class ModbusTcpClient implements IModbusClient {
   async readCoils(address: number, count: number): Promise<boolean[]> {
     if (!this.connected) throw new Error("Not connected");
     try {
-      const result = await this.client!.readCoils(address, count);
+      const result = await this.request("readCoils", () =>
+        this.client!.readCoils(address, count),
+      );
       const data = result.response.body.valuesAsArray;
       return data as boolean[];
     } catch (error) {
@@ -168,7 +219,9 @@ export class ModbusTcpClient implements IModbusClient {
   async writeSingleCoil(address: number, value: boolean): Promise<void> {
     if (!this.connected) throw new Error("Not connected");
     try {
-      await this.client!.writeSingleCoil(address, value);
+      await this.request("writeSingleCoil", () =>
+        this.client!.writeSingleCoil(address, value),
+      );
     } catch (error) {
       throw new Error(`Write single coil failed: ${error}`);
     }
@@ -177,7 +230,9 @@ export class ModbusTcpClient implements IModbusClient {
   async writeMultipleCoils(address: number, values: boolean[]): Promise<void> {
     if (!this.connected) throw new Error("Not connected");
     try {
-      await this.client!.writeMultipleCoils(address, values);
+      await this.request("writeMultipleCoils", () =>
+        this.client!.writeMultipleCoils(address, values),
+      );
     } catch (error) {
       throw new Error(`Write multiple coils failed: ${error}`);
     }
@@ -190,7 +245,9 @@ export class ModbusTcpClient implements IModbusClient {
   async readDiscreteInputs(address: number, count: number): Promise<boolean[]> {
     if (!this.connected) throw new Error("Not connected");
     try {
-      const result = await this.client!.readDiscreteInputs(address, count);
+      const result = await this.request("readDiscreteInputs", () =>
+        this.client!.readDiscreteInputs(address, count),
+      );
       const data = result.response.body.valuesAsArray;
       return data as boolean[];
     } catch (error) {

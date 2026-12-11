@@ -7,36 +7,22 @@
     "dev": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "vite",
+        "command": "vite --host",
         "cwd": "apps/site"
       }
     },
     "build": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "vite build",
+        "command": "node build.mjs",
         "cwd": "apps/site"
       },
       "outputs": ["{projectRoot}/dist"]
-    },
-    "preview": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "vite preview",
-        "cwd": "apps/site"
-      }
     },
     "test": {
       "executor": "nx:run-commands",
       "options": {
         "command": "vitest run --passWithNoTests",
-        "cwd": "apps/site"
-      }
-    },
-    "test-integration": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "vitest run --config vitest.integration.config.ts",
         "cwd": "apps/site"
       }
     },
@@ -47,6 +33,5 @@
         "cwd": "apps/site"
       }
     }
-  },
-  "implicitDependencies": ["shared-types", "ui"]
+  }
 }

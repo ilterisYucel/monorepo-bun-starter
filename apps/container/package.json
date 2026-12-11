@@ -1,0 +1,17 @@
+{
+  "name": "@gd-monorepo/container",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "node build.mjs",
+    "test": "vitest run --passWithNoTests",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "vite": "^8.0.13",
+    "vitest": "^3.0.0"
+  }
+}

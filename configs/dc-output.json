@@ -243,6 +243,22 @@
       "tags": {
         "deviceId": "DC-1"
       }
+    },
+    {
+      "name": "Calibration Request",
+      "description": "SANAL register — gerçek DC block kalibrasyon isteği map'i gelince düzeltilecek",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 10,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 0,
+      "byteOrder": "BIG_ENDIAN",
+      "tags": {
+        "deviceId": "DC-1"
+      }
     }
   ],
   "pollIntervalMs": 2000,
@@ -279,6 +295,24 @@
           {
             "name": "Is On",
             "expect": false
+          }
+        ]
+      }
+    },
+    "calibration_request": {
+      "label": "Kalibrasyon isteği (SANAL)",
+      "telemetries": [
+        {
+          "name": "Calibration Request",
+          "value": 1
+        }
+      ],
+      "timeoutMs": 3000,
+      "validate": {
+        "reads": [
+          {
+            "name": "Calibration Request",
+            "expect": 1
           }
         ]
       }

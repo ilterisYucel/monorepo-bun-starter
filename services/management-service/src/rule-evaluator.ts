@@ -25,6 +25,8 @@ interface RuleState {
   lastFiredAt: number | undefined;
   /** Koşul başına kesintisiz-TRUE başlangıcı (per-condition debounce). */
   conditionHeldSince: Array<number | undefined>;
+  /** `stale` koşulları için son görülen değer + değişim zamanı (§FL-09). */
+  conditionValues: Map<string, { value: number | boolean | string; at: number }>;
 }
 
 /**
@@ -65,8 +67,10 @@ export class RuleEvaluator {
       if (rule.enabled === false) continue;
       const state = this.stateFor(rule.name, rule.armAfterFalse === true);
       const conditions = rule.when.all ?? rule.when.any ?? [];
-      const conditionTruths = conditions.map((c) =>
-        this.conditionTrue(c, snapshot),
+      const conditionTruths = conditions.map((c, i) =>
+        c.op === "stale"
+          ? this.staleTrue(c, state, i, snapshot, now)
+          : this.conditionTrue(c, snapshot),
       );
 
       // Per-condition debounce (REV03 K-A1): her koşul kendi heldSince'ini
@@ -124,6 +128,7 @@ export class RuleEvaluator {
         armed: !armAfterFalse,
         lastFiredAt: undefined,
         conditionHeldSince: [],
+        conditionValues: new Map(),
       };
       this.states.set(name, state);
     }
@@ -142,6 +147,40 @@ export class RuleEvaluator {
       }
     }
     return false;
+  }
+
+  /**
+   * Sorgu — `stale` koşulu (FL-09): hedef sette EN AZ BİR cihaz için
+   *  - daha önce görülmüş değer artık YOKSA (link/telemetri kaybı) veya
+   *  - değer `threshold` ms boyunca DEĞİŞMEDİYSE
+   * TRUE döner. Hiç veri görmemiş cihazlar (ör. bu telemetriyi taşımayan)
+   * yok sayılır; başlangıç gürültüsü arming ile ayrıca bastırılır.
+   */
+  private staleTrue(
+    condition: RuleCondition,
+    state: RuleState,
+    index: number,
+    snapshot: CycleSnapshot,
+    now: number,
+  ): boolean {
+    const targets = this.catalog.resolveTargets(condition.device);
+    let stale = false;
+    for (const deviceId of targets) {
+      const key = `${index}:${deviceId}`;
+      const current = snapshot.value(deviceId, condition.telemetry);
+      const previous = state.conditionValues.get(key);
+      if (current === undefined) {
+        // Yalnız DAHA ÖNCE görülmüş cihazın kaybı stale sayılır.
+        if (previous !== undefined) stale = true;
+        continue;
+      }
+      if (previous === undefined || !Object.is(previous.value, current.value)) {
+        state.conditionValues.set(key, { value: current.value, at: now });
+        continue;
+      }
+      if (now - previous.at >= condition.threshold) stale = true;
+    }
+    return stale;
   }
 
   private hasValue(condition: RuleCondition, snapshot: CycleSnapshot): boolean {
@@ -174,6 +213,10 @@ export class RuleEvaluator {
         return typeof value === "number" && Math.abs(value) > threshold;
       case "abs_gte":
         return typeof value === "number" && Math.abs(value) >= threshold;
+      // `stale` zaman-tabanlıdır — conditionTrue yolunda kullanılmaz
+      // (staleTrue ayrı değerlendirir).
+      case "stale":
+        return false;
     }
   }
 }

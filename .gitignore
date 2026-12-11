@@ -139,4 +139,6 @@ deployment/simlab/
 
 # test-stack: config'ler sim-lab exporter'ından üretilir (gitignore), env şablonları commit'li
 deployment/test-stack/stack/
+deployment/test-stack/data/
+deployment/test-stack/data-usage.json
 !deployment/test-stack/.env.*.example

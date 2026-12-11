@@ -35,6 +35,12 @@ export class AlarmStateRepository {
 
   async initialize(): Promise<void> {
     await this.sql.execute(CREATE_TABLE);
+    // T-5: ack + çözüm notu kolonları (mevcut tablolar için idempotent).
+    await this.sql.execute(`
+      ALTER TABLE device_alarms ADD COLUMN IF NOT EXISTS acked_by TEXT;
+      ALTER TABLE device_alarms ADD COLUMN IF NOT EXISTS acked_at TIMESTAMPTZ;
+      ALTER TABLE device_alarms ADD COLUMN IF NOT EXISTS resolve_note TEXT;
+    `);
   }
 
   /**
@@ -55,6 +61,9 @@ export class AlarmStateRepository {
          resolved = CASE WHEN device_alarms.active THEN device_alarms.resolved ELSE FALSE END,
          resolved_by = CASE WHEN device_alarms.active THEN device_alarms.resolved_by ELSE NULL END,
          resolved_at = CASE WHEN device_alarms.active THEN device_alarms.resolved_at ELSE NULL END,
+         acked_by = CASE WHEN device_alarms.active THEN device_alarms.acked_by ELSE NULL END,
+         acked_at = CASE WHEN device_alarms.active THEN device_alarms.acked_at ELSE NULL END,
+         resolve_note = CASE WHEN device_alarms.active THEN device_alarms.resolve_note ELSE NULL END,
          last_changed_at = NOW()`,
       [deviceId, alarm.name, alarm.severity, alarm.description ?? null],
     );
@@ -78,10 +87,33 @@ export class AlarmStateRepository {
     deviceId: string,
     alarmName: string,
     username: string,
+    note?: string,
   ): Promise<boolean> {
     const row = await this.sql.queryOne<{ alarm_name: string }>(
       `UPDATE device_alarms
-       SET resolved = TRUE, resolved_by = $3, resolved_at = NOW(), last_changed_at = NOW()
+       SET resolved = TRUE, resolved_by = $3, resolved_at = NOW(),
+           resolve_note = COALESCE($4, resolve_note), last_changed_at = NOW()
+       WHERE device_id = $1 AND alarm_name = $2 AND active = TRUE
+       RETURNING alarm_name`,
+      [deviceId, alarmName, username, note ?? null],
+    );
+    return row !== undefined;
+  }
+
+  /**
+   * Operatör teyidi (ack) — yalnızca AKTİF satırlar; ilk ack korunur
+   * (idempotent: COALESCE). Etkilenen satır yoksa false (çağıran 409 üretir).
+   */
+  async acknowledge(
+    deviceId: string,
+    alarmName: string,
+    username: string,
+  ): Promise<boolean> {
+    const row = await this.sql.queryOne<{ alarm_name: string }>(
+      `UPDATE device_alarms
+       SET acked_by = COALESCE(acked_by, $3),
+           acked_at = COALESCE(acked_at, NOW()),
+           last_changed_at = NOW()
        WHERE device_id = $1 AND alarm_name = $2 AND active = TRUE
        RETURNING alarm_name`,
       [deviceId, alarmName, username],
@@ -140,6 +172,9 @@ export class AlarmStateRepository {
       resolved: row.resolved === true,
       resolvedBy: text("resolved_by"),
       resolvedAt: text("resolved_at"),
+      ackedBy: text("acked_by"),
+      ackedAt: text("acked_at"),
+      resolveNote: text("resolve_note"),
       lastChangedAt: String(row.last_changed_at ?? ""),
     };
   }

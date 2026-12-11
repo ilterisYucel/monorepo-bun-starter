@@ -724,6 +724,21 @@ export const hubFieldServiceId: ConfigDefinition<string> = {
     "Hub modunda field peer'ının duyurduğu servis kimliği (boss→field operasyon + olay erişimi)",
 };
 
+/**
+ * Hub erişim isteği üst sınırı (ms). Kaybolan tünel yanıtı stream slotunu
+ * SONSUZA kadar tutmasın: süre dolunca consumer fetch iptal edilir, stream
+ * kapanır ve pencere (agent/hub maxStreams) dolmaz.
+ */
+export const tunnelAccessTimeoutMs: ConfigDefinition<number> = {
+  key: "tunnel.accessTimeoutMs",
+  env: "TUNNEL_ACCESS_TIMEOUT_MS",
+  filePath: "tunnel.accessTimeoutMs",
+  default: 90000,
+  validate: (v) => (v === undefined ? 90000 : Number(v)),
+  description:
+    "Hub consumer erişim isteği üst sınırı (ms) — kayıp yanıtta stream slotunu serbest bırakır (varsayılan 90000)",
+};
+
 /** Hub relay telemetri cache TTL'i (ms) — field container latest snapshot. */
 export const tunnelLatestCacheTtlMs: ConfigDefinition<number> = {
   key: "tunnel.latestCacheTtlMs",
@@ -957,6 +972,7 @@ export const ALL_CONFIG_DEFINITIONS: ConfigDefinition<any>[] = [
   hubContainerServiceId,
   hubFieldServiceId,
   tunnelLatestCacheTtlMs,
+  tunnelAccessTimeoutMs,
   hubConsumerToken,
 
 

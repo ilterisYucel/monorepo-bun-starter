@@ -1,6 +1,18 @@
+import { timingSafeEqual } from "node:crypto";
 import type { FastifyRequest, FastifyReply } from "fastify";
 import type { Role, User } from "@gd-monorepo/shared-types";
 import type { ITokenService } from "../../domain/services/ITokenService";
+
+/** Servis-içi çağrı kimliği (x-internal-token doğrulandığında). */
+const SYSTEM_USER: User = {
+  id: "internal",
+  username: "internal",
+  role: "teknik",
+  name: "internal",
+  fieldIds: [],
+  mustChangePassword: false,
+  createdAt: "",
+};
 
 /** Route izin girdisi — method-aware (Faz 1 T1.4). "*" = tüm metodlar. */
 interface RoutePermission {
@@ -37,6 +49,9 @@ const PUBLIC_PREFIXES = [
   // /ws/field JWT ile korunmaz — field uplink service token'ı route'un kendi
   // onRequest'inde doğrulanır (Boss Faz 3)
   "/ws/field",
+  // İç köprü uçları (management-service → web-service) kendi x-internal-token
+  // denetimini yapar (fail-closed); JWT aranmaz.
+  "/api/internal/",
   // Faz 3 T3.3: tünel yolları container_session cookie'siyle doğrulanır
   // (route katmanında) — field JWT'si aranmaz
   "/containers/",
@@ -139,6 +154,21 @@ export function createRbacHook(
     const path = request.url;
 
     if (PUBLIC_PREFIXES.some((p) => matchesPublicPrefix(path, p))) return;
+
+    // Servis-içi çağrılar (management-service → web-service): x-internal-token
+    // doğruysa sistem kimliğiyle geçilir; route ayrıca kendi token denetimini yapar.
+    const internal = request.headers["x-internal-token"];
+    const expectedInternal = process.env.FIELD_INTERNAL_API_TOKEN;
+    if (
+      typeof internal === "string" &&
+      typeof expectedInternal === "string" &&
+      expectedInternal.length > 0 &&
+      internal.length === expectedInternal.length &&
+      timingSafeEqual(Buffer.from(internal), Buffer.from(expectedInternal))
+    ) {
+      (request as unknown as { user: User }).user = SYSTEM_USER;
+      return;
+    }
 
     const sessionAuthenticator = options?.sessionAuthenticator;
   const requiredMfaRoles = mfaRequiredRoles ?? [];

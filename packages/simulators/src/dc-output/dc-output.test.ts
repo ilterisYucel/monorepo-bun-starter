@@ -116,5 +116,15 @@ describe("DcOutputSimulator", () => {
       const voltage = sim.readInputRegister(0);
       expect(voltage).toBeGreaterThan(0);
     });
+
+    // SANAL register (SPEC MANEVRA-KATALOG-ESLEME K12) — gerçek DC block
+    // kalibrasyon map'i gelince bu test gerçek adrese göre güncellenir.
+    it("calibration request virtual register reads back", () => {
+      expect(sim.readHoldingRegister(10)).toBe(0);
+      sim.writeHoldingRegister(10, 1);
+      expect(sim.readHoldingRegister(10)).toBe(1);
+      sim.writeHoldingRegister(10, 0);
+      expect(sim.readHoldingRegister(10)).toBe(0);
+    });
   });
 });

@@ -71,6 +71,7 @@ async function buildApp(opts: {
   db?: ISqlDatabase;
   logger?: TamperLogger;
   user?: User;
+  onAllClearRecovery?: () => void | Promise<void>;
 }) {
   const app = Fastify();
   app.addHook("onRequest", (request, _reply, done) => {
@@ -84,6 +85,9 @@ async function buildApp(opts: {
       await alarmRoutes(fastify, {
         postgres: opts.db ?? makeDb(),
         logger: opts.logger ?? mockLogger().logger,
+        ...(opts.onAllClearRecovery !== undefined
+          ? { onAllClearRecovery: opts.onAllClearRecovery }
+          : {}),
       });
     },
     { prefix: "/api/unified" },
@@ -121,7 +125,8 @@ describe("alarm-routes (Faz 0 eki)", () => {
 
     const update = (db.queryOne as ReturnType<typeof vi.fn>).mock.calls[0] as [string, unknown[]];
     expect(update[0]).toContain("resolved = TRUE");
-    expect(update[1]).toEqual(["bsc-1", "BSC Fault", "teknikci"]);
+    // 4. parametre resolve_note (NOT NULLIF($4,'') → boş not "" olarak geçer)
+    expect(update[1]).toEqual(["bsc-1", "BSC Fault", "teknikci", ""]);
   });
 
   it("POST /alarms/resolve — not audit context'ine yazılır", async () => {
@@ -191,5 +196,49 @@ describe("alarm-routes (Faz 0 eki)", () => {
       payload: {},
     });
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe("alarm-routes — FL-06 tüm alarmlar temizlenince kurtarma delegasyonu", () => {
+  const resolveCount = (n: number): ISqlDatabase =>
+    makeDb({
+      query: vi.fn().mockImplementation((sql: string) => {
+        if (sql.includes("COUNT(*)")) return Promise.resolve([{ n }]);
+        if (sql.includes("active = TRUE")) return Promise.resolve([]);
+        return Promise.resolve([]);
+      }),
+    });
+
+  it("aktif alarm kalmadıysa onAllClearRecovery BİR kez çağrılır", async () => {
+    const onAllClearRecovery = vi.fn().mockResolvedValue(undefined);
+    const app = await buildApp({
+      db: resolveCount(0),
+      user: mockUser("teknik"),
+      onAllClearRecovery,
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/unified/alarms/resolve",
+      payload: { deviceId: "PCS-1", alarmName: "PCS Fault Status" },
+    });
+    expect(res.statusCode).toBe(200);
+    await vi.waitFor(() => expect(onAllClearRecovery).toHaveBeenCalledTimes(1));
+  });
+
+  it("başka aktif alarm varken kurtarma TETİKLENMEZ (recovery waits)", async () => {
+    const onAllClearRecovery = vi.fn().mockResolvedValue(undefined);
+    const app = await buildApp({
+      db: resolveCount(2),
+      user: mockUser("teknik"),
+      onAllClearRecovery,
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/unified/alarms/resolve",
+      payload: { deviceId: "PCS-1", alarmName: "PCS Fault Status" },
+    });
+    expect(res.statusCode).toBe(200);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(onAllClearRecovery).not.toHaveBeenCalled();
   });
 });

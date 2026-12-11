@@ -63,7 +63,8 @@ export type OperationRunStatus =
   | "completed"
   | "failed"
   | "rolled_back"
-  | "rejected";
+  | "rejected"
+  | "cancelled";
 
 /** Kalıcı koşu kaydı — `operation_runs` satırı (§8 okuma uçları). */
 export interface OperationRunRecord {
@@ -71,7 +72,7 @@ export interface OperationRunRecord {
   kind: "maneuver" | "operation";
   name: string;
   trigger: string;
-  status: "running" | "completed" | "failed" | "rolled_back";
+  status: "running" | "completed" | "failed" | "rolled_back" | "cancelled";
   steps: unknown;
   startedAt: string;
   finishedAt: string | null;
@@ -87,6 +88,40 @@ export interface OperationRunRecord {
  *   sonucu döner ve `operation_state_update_failed` audit'i basar.
  * - Okuma uçları (§8): tek koşu + son N listesi (REST rotaları).
  */
+/** Koşu listesi filtresi (T-7 pagination/filter). */
+export interface OperationRunFilter {
+  kind?: "maneuver" | "operation";
+  status?: "running" | "completed" | "failed" | "rolled_back";
+  name?: string;
+  offset?: number;
+}
+
+/** Canlı adım durumu (sekans motoru SPEC K3/FR-2). */
+export type OperationStepStatus =
+  | "pending"
+  | "running"
+  | "done"
+  | "failed"
+  | "await_manual"
+  | "cancelled";
+
+/** `operation_runs.steps.state[]` girdisi. */
+export interface OperationStepState {
+  index: number;
+  label: string;
+  status: OperationStepStatus;
+  startedAt?: string;
+  finishedAt?: string;
+  detail?: string;
+}
+
+/** Tek adım geçişi — `updateStep` girdisi. */
+export interface OperationStepUpdate {
+  index: number;
+  status: OperationStepStatus;
+  detail?: string;
+}
+
 export interface IOperationRunStore {
   /** Komut — koşuyu running olarak kalıcılaştırır; hata → throw (fail-closed). */
   begin(run: OperationRunDraft): Promise<void>;
@@ -94,8 +129,13 @@ export interface IOperationRunStore {
   finish(id: string, status: OperationRunStatus, finishedAt: string): Promise<void>;
   /** Sorgu — tek koşu; yoksa undefined. */
   findById(id: string): Promise<OperationRunRecord | undefined>;
-  /** Sorgu — en yeni koşular (startedAt DESC). */
-  listRecent(limit: number): Promise<OperationRunRecord[]>;
+  /** Sorgu — en yeni koşular (startedAt DESC); limit + filtre (T-7). */
+  listRecent(limit: number, filter?: OperationRunFilter): Promise<OperationRunRecord[]>;
+  /**
+   * Komut — canlı adım geçişini yazar (best-effort; durum kaybı koşuyu düşürmez).
+   * Uygulama yoksa executor sessizce atlar (geriye dönük uyum).
+   */
+  updateStep?(id: string, update: OperationStepUpdate): Promise<void>;
 }
 
 /** Operasyon adımı sonucu — makine-okunur özet (WS-TUNNEL §6 uyumlu). */

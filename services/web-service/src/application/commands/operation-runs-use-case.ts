@@ -4,8 +4,8 @@ import type { IOperationRunStore } from "@gd-monorepo/platform-commands";
 export class OperationRunsUseCase {
   constructor(private readonly runs: IOperationRunStore) {}
 
-  listRecent(limit = 20) {
-    return this.runs.listRecent(limit);
+  listRecent(limit = 20, filter?: { kind?: "maneuver" | "operation"; status?: "running" | "completed" | "failed" | "rolled_back"; name?: string; offset?: number }) {
+    return this.runs.listRecent(limit, filter);
   }
 
   find(id: string) {

@@ -66,13 +66,13 @@ function composeOverlay(tier: "container" | "site", rel: string, containerIndex?
   const lines = [
     `# Sim-Lab overlay — v2 ${tier} stack'ini Sim-Lab'ın ${tier === "container" ? `konteyner ${containerIndex}` : "saha"} cihazlarına bağlar.`,
     "# Kullanım (repo kökünden):",
-    `#   docker compose --env-file deployment/v2/dev/${tier}/.env \\`,
-    `#     -f deployment/v2/dev/${tier}/docker-compose.yml \\`,
+    `#   docker compose --env-file deployment/test-stack/${tier}/.env \\`,
+    `#     -f deployment/test-stack/${tier}/docker-compose.yml \\`,
     `#     -f ${rel}/docker-compose.simlab.yml up -d --build`,
-    "# Göreli yollar ilk compose dosyasının dizinine (deployment/v2/dev/<tier>) göredir.",
+    "# Göreli yollar ilk compose dosyasının dizinine (deployment/test-stack/<tier>) göredir.",
     "services:",
   ];
-  const rel2 = relative(`deployment/v2/dev/${tier}`, rel).replace(/\\/g, "/");
+  const rel2 = relative(`deployment/test-stack/${tier}`, rel).replace(/\\/g, "/");
   for (const s of svcs) {
     lines.push(`  ${s}:`);
     if (s.endsWith("device-service")) {
@@ -168,9 +168,9 @@ ${s.description ?? ""}
 
 1. Sim-Lab'ı başlatın: \`bun run apps/sim-lab/src/main.ts --site apps/sim-lab/sites/<site>.site.json\`
 2. Saha (site) stack'ini overlay ile kaldırın:
-   \`docker compose --env-file deployment/v2/dev/site/.env -f deployment/v2/dev/site/docker-compose.yml -f ${outRel}/site/docker-compose.simlab.yml up -d --build\`
+   \`docker compose --env-file deployment/test-stack/site/.env -f deployment/test-stack/site/docker-compose.yml -f ${outRel}/site/docker-compose.simlab.yml up -d --build\`
 3. Bir konteyner stack'ini overlay ile kaldırın (ör. konteyner 1):
-   \`docker compose --env-file deployment/v2/dev/container/.env -f deployment/v2/dev/container/docker-compose.yml -f ${outRel}/container-1/docker-compose.simlab.yml up -d --build\`
+   \`docker compose --env-file deployment/test-stack/container/.env -f deployment/test-stack/container/docker-compose.yml -f ${outRel}/container-1/docker-compose.simlab.yml up -d --build\`
 
 Not: v2 container compose'u sabit \`container_name\` kullandığı için aynı makinede aynı anda tek konteyner stack'i çalışır; diğer konteynerlerin cihazları Sim-Lab'da yine çalışır (EMS'siz) ve arayüzden izlenir.
 

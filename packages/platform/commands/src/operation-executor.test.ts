@@ -82,6 +82,7 @@ interface Harness {
   runs: {
     begin: ReturnType<typeof vi.fn>;
     finish: ReturnType<typeof vi.fn>;
+    updateStep: ReturnType<typeof vi.fn>;
   };
   log: ReturnType<typeof vi.fn>;
   begun: OperationRunDraft | undefined;
@@ -111,6 +112,7 @@ function harness(config: {
   const finish = vi.fn(async (id: string, status: string) => {
     finished.push({ id, status });
   });
+  const updateStep = vi.fn(async () => undefined);
   const log = vi.fn(async () => undefined);
 
   const executor = new OperationExecutor({
@@ -123,7 +125,7 @@ function harness(config: {
       execute: channelExecute,
       schedule: channelSchedule,
     } as ICommandChannel,
-    runs: runStore({ begin, finish }),
+    runs: runStore({ begin, finish, updateStep }),
     logger: { log } as never,
     ...(config.preconditions !== undefined ? { preconditions: config.preconditions } : {}),
     now: () => new Date("2026-09-22T10:00:00.000Z"),
@@ -134,7 +136,7 @@ function harness(config: {
     executor,
     channel: { execute: channelExecute, schedule: channelSchedule },
     targets,
-    runs: { begin, finish },
+    runs: { begin, finish, updateStep },
     log,
     begun: begun.run,
     finished,
@@ -159,6 +161,137 @@ function calledDevices(channel: { execute: ReturnType<typeof vi.fn> }): string[]
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe("OperationExecutor — canlı adım durumları (FR-1/FR-2)", () => {
+  it("koşu başında pending state listesi kalıcılaşır", async () => {
+    const h = harness({ maneuvers: [maneuver()] });
+    await h.executor.execute("maneuver", "pcs_charge");
+    const draft = h.runs.begin.mock.calls[0]![0] as OperationRunDraft;
+    const state = (draft.steps as { state: Array<{ status: string; label: string }> }).state;
+    expect(state).toHaveLength(1);
+    expect(state[0]!.status).toBe("pending");
+  });
+
+  it("adım running → done geçişleri yazılır", async () => {
+    const h = harness({ maneuvers: [maneuver()] });
+    await h.executor.execute("maneuver", "pcs_charge");
+    const calls = h.runs.updateStep.mock.calls.map(
+      (c) => c[1] as { index: number; status: string },
+    );
+    expect(calls[0]).toMatchObject({ index: 0, status: "running" });
+    expect(calls.at(-1)).toMatchObject({ index: 0, status: "done" });
+  });
+
+  it("başarısız adım failed + detail yazar", async () => {
+    const h = harness({ maneuvers: [maneuver()] });
+    h.channel.execute.mockResolvedValueOnce({
+      deviceId: "PCS-1",
+      command: "charge",
+      success: false,
+      reason: "validate_failed",
+    });
+    await h.executor.execute("maneuver", "pcs_charge");
+    const calls = h.runs.updateStep.mock.calls.map(
+      (c) => c[1] as { status: string; detail?: string },
+    );
+    expect(calls).toContainEqual({ index: 0, status: "failed", detail: "validate_failed" });
+  });
+
+  it("updateStep hatası koşuyu düşürmez (best-effort)", async () => {
+    const h = harness({ maneuvers: [maneuver()] });
+    h.runs.updateStep.mockRejectedValue(new Error("db down"));
+    const result = await h.executor.execute("maneuver", "pcs_charge");
+    expect(result.status).toBe("completed");
+  });
+});
+
+describe("OperationExecutor — cancel / await_manual (FR-4/FR-5)", () => {
+  it("cancel: terminal cancelled; kalan adım çalışmaz, rollback yok", async () => {
+    const h = harness({
+      maneuvers: [
+        maneuver({
+          mode: "sequential",
+          onFailure: "rollback",
+          rollbackSteps: [{ deviceId: "PCS-1", command: "stop" }],
+          steps: [
+            { deviceId: "PCS-1", command: "charge" },
+            { deviceId: "PCS-1", command: "sync" },
+          ],
+        }),
+      ],
+    });
+    let first = true;
+    h.channel.execute.mockImplementation(async (step: ResolvedCommandStep) => {
+      if (first) {
+        first = false;
+        h.executor.cancel("run-1");
+      }
+      return { deviceId: step.deviceId, command: step.command, success: true };
+    });
+    const result = await h.executor.execute("maneuver", "pcs_charge");
+    expect(result.status).toBe("cancelled");
+    expect(h.channel.execute).toHaveBeenCalledTimes(1);
+    expect(h.finished.at(-1)?.status).toBe("cancelled");
+  });
+
+  it("cancel: aktif olmayan koşu false döner", () => {
+    const h = harness({ maneuvers: [maneuver()] });
+    expect(h.executor.cancel("yok")).toBe(false);
+  });
+
+  it("manual adım await_manual'da bekler; confirm ile ilerler", async () => {
+    const h = harness({
+      maneuvers: [
+        maneuver({
+          mode: "sequential",
+          steps: [{ deviceId: "PCS-1", command: "charge", manual: { text: "sahada teyit" } }],
+        }),
+      ],
+    });
+    const run = h.executor.execute("maneuver", "pcs_charge");
+    let waited = 0;
+    while (
+      !h.runs.updateStep.mock.calls.some(
+        (c) => (c[1] as { status: string }).status === "await_manual",
+      ) && waited < 100
+    ) {
+      await new Promise((r) => setTimeout(r, 2));
+      waited += 1;
+    }
+    expect(h.executor.confirmStep("run-1", 0)).toBe(true);
+    const result = await run;
+    expect(result.status).toBe("completed");
+    const statuses = h.runs.updateStep.mock.calls.map(
+      (c) => (c[1] as { status: string }).status,
+    );
+    expect(statuses).toContain("await_manual");
+    expect(statuses).toContain("done");
+  });
+
+  it("manual adımda cancel → adım cancelled, koşu cancelled", async () => {
+    const h = harness({
+      maneuvers: [
+        maneuver({
+          mode: "sequential",
+          steps: [{ deviceId: "PCS-1", command: "charge", manual: { text: "teyit" } }],
+        }),
+      ],
+    });
+    const run = h.executor.execute("maneuver", "pcs_charge");
+    let waited = 0;
+    while (
+      !h.runs.updateStep.mock.calls.some(
+        (c) => (c[1] as { status: string }).status === "await_manual",
+      ) && waited < 100
+    ) {
+      await new Promise((r) => setTimeout(r, 2));
+      waited += 1;
+    }
+    expect(h.executor.cancel("run-1")).toBe(true);
+    const result = await run;
+    expect(result.status).toBe("cancelled");
+  });
 });
 
 describe("OperationExecutor — preconditions hook (K10)", () => {
@@ -248,6 +381,22 @@ describe("OperationExecutor — manevra yürütme", () => {
       { powerKw: 100 },
     ]);
     expect(h.targets).toHaveBeenCalledWith("pcs");
+  });
+
+  it("adım params'ı yoksa run-level params komut şablonuna akar ({{powerKw}})", async () => {
+    const record = maneuver({
+      name: "pcs_charge_plain",
+      steps: [
+        { deviceTypes: ["pcs"], command: "charge" },
+      ],
+    });
+    const h = harness({ maneuvers: [record] });
+    const result = await h.executor.execute("maneuver", "pcs_charge_plain", { powerKw: 120 });
+    expect(result.status).toBe("completed");
+    const params = h.channel.execute.mock.calls.map(
+      (c) => (c[0] as ResolvedCommandStep).params,
+    );
+    expect(params).toEqual([{ powerKw: 120 }, { powerKw: 120 }]);
   });
 
   it("grup kısıtı (deviceIds) seçici çözümünü KESER", async () => {
@@ -788,5 +937,34 @@ describe("OperationExecutor — UI zamanlı çalıştırma (§10)", () => {
       timer: { durationSeconds: 60 },
     });
     expect(executed[0]!.timer).toEqual({ durationMs: 9000, stopCommand: "stop" });
+  });
+});
+
+describe("OperationExecutor — eşzamanlı aynı isimli koşu reddi", () => {
+  it("aktif koşu sürerken aynı isimde ikinci execute 'already_running' döner; bitince kabul edilir", async () => {
+    let release!: () => void;
+    const gate = new Promise<CommandStepResult>((resolve) => {
+      release = () => resolve({ deviceId: "PCS-1", command: "charge", success: true });
+    });
+    const h = harness({
+      maneuvers: [maneuver(), maneuver({ name: "pcs_stop" })],
+      operations: [operation()],
+    });
+    h.channel.execute.mockImplementationOnce(() => gate);
+
+    const first = h.executor.execute("operation", "field_charge");
+    // İlk çağrı beklemede; aynı isimli ikinci istek REDDEDİLMELİ.
+    const second = await h.executor.execute("operation", "field_charge");
+    expect(second.status).toBe("rejected");
+    expect(second.reason).toBe("already_running");
+    expect(h.runs.begin).toHaveBeenCalledTimes(1);
+
+    release();
+    const done = await first;
+    expect(["completed", "failed"]).toContain(done.status);
+
+    // Koşu bitti → aynı isim yeniden kabul edilir (rezervasyon serbest kaldı).
+    const third = await h.executor.execute("operation", "field_charge");
+    expect(third.status).not.toBe("rejected");
   });
 });

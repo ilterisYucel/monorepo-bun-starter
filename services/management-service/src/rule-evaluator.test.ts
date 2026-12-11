@@ -381,4 +381,64 @@ describe("RuleEvaluator — armAfterFalse (NEW-7)", () => {
     clock += 1000;
     expect(ev.evaluate(rules, high)).toEqual([rules[0]]);
   });
+
+  describe("stale op (FL-09 — kalp atışı/link kaybı)", () => {
+    const staleRule = (threshold: number, armAfterFalse = true) =>
+      rule({
+        name: "comm-loss",
+        armAfterFalse,
+        when: { all: [{ telemetry: "heartbeat", op: "stale", threshold }] },
+      });
+
+    it("değer eşik süresi boyunca değişmezse ateşler; değişince sıfırlanır", () => {
+      const ev = evaluator();
+      const r = staleRule(1000);
+      const beat = (v: number) =>
+        fakeSnapshot({ "bsc-1": { heartbeat: snapshotValue(v) } });
+
+      // ilk değer → taze; armAfterFalse için FALSE görmeli
+      ev.evaluate([r], beat(1));
+      clock += 500;
+      // aynı değer, eşik dolmadı
+      expect(ev.evaluate([r], beat(1))).toEqual([]);
+      clock += 600;
+      // eşik doldu → ateşle
+      expect(ev.evaluate([r], beat(1))).toEqual([r]);
+      // ateşledikten sonra aynı koşul tekrar etmez
+      clock += 1000;
+      expect(ev.evaluate([r], beat(1))).toEqual([]);
+      // değer değişti → sayıç sıfırlandı, yeni kenar için bekle
+      ev.evaluate([r], beat(2));
+      clock += 500;
+      expect(ev.evaluate([r], beat(2))).toEqual([]);
+      clock += 600;
+      expect(ev.evaluate([r], beat(2))).toEqual([r]);
+    });
+
+    it("değer değişiyorsa (canlı kalp atışı) hiç ateşlemez", () => {
+      const ev = evaluator();
+      const r = staleRule(1000);
+      for (let i = 0; i < 10; i++) {
+        const snap = fakeSnapshot({ "bsc-1": { heartbeat: snapshotValue(i) } });
+        expect(ev.evaluate([r], snap)).toEqual([]);
+        clock += 500;
+      }
+    });
+
+    it("taze değer yoksa (link kaybı) ateşler", () => {
+      const ev = evaluator();
+      const r = staleRule(1000);
+      ev.evaluate([r], fakeSnapshot({ "bsc-1": { heartbeat: snapshotValue(1) } }));
+      // değer tamamen düştü (cihaz offline)
+      clock += 500;
+      expect(ev.evaluate([r], fakeSnapshot({}))).toEqual([r]);
+    });
+
+    it("bayat değerler arming sayılmaz: başlangıçta boş snapshot ateşlemez", () => {
+      const ev = evaluator();
+      const r = staleRule(1000);
+      expect(ev.evaluate([r], fakeSnapshot({}))).toEqual([]);
+      expect(ev.evaluate([r], fakeSnapshot({}))).toEqual([]);
+    });
+  });
 });

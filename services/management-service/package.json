@@ -14,6 +14,9 @@
     "@gd-monorepo/platform-logging": "*",
     "@gd-monorepo/result": "*",
     "@gd-monorepo/shared-types": "*",
+    "@gd-monorepo/management-runtime": "*",
+    "@gd-monorepo/gd-pms-site": "*",
+    "@gd-monorepo/gd-ems-container": "*",
     "tamper-logger": "^1.0.0"
   },
   "devDependencies": {

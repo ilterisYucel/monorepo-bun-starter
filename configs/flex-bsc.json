@@ -27096,7 +27096,7 @@
         }
       ],
       "atomic": true,
-      "timeoutMs": 35000,
+      "timeoutMs": 30000,
       "validate": {
         "reads": [
           {
@@ -27112,7 +27112,8 @@
       "finalize": {
         "telemetry": "Command Request",
         "value": 0
-      }
+      },
+      "description": "Üretici (Rev AF, Controller Data 40010 Start): raflar Normal'e 30 s içinde geçmezse init başarısız → doğrulama penceresi 30000 ms."
     },
     "stop": {
       "label": "Durdur (Stop)",
@@ -27178,7 +27179,7 @@
         }
       ],
       "atomic": true,
-      "timeoutMs": 15000,
+      "timeoutMs": 10000,
       "validate": {
         "reads": [
           {
@@ -27195,7 +27196,7 @@
         "telemetry": "Command Request",
         "value": 0
       },
-      "description": "Üretici (Rev AF) kapanma süresi vermez; operasyonel doğrulama penceresi = raf kapanma süresi (N×400 ms + 5 s emniyet) + poll payı → 15000 ms. M5 testi alt sınırı (≥8200) korunur. KAPANIŞ S14/T-21."
+      "description": "Üretici (Rev AF, Controller Data 40010 Close): tamamlanma timeout'u {N×400 + 5000} ms → 8 raf = 8200 ms; + poll payı → 10000 ms."
     },
     "enter_manual": {
       "label": "Manuel Moda Geç",
@@ -27211,7 +27212,11 @@
         "reads": [
           {
             "name": "Request Acknowledge",
-            "expect": 2
+            "expect": 2,
+            "accept": [
+              2,
+              11
+            ]
           }
         ]
       },
@@ -27234,7 +27239,12 @@
         "reads": [
           {
             "name": "Request Acknowledge",
-            "expect": 2
+            "expect": 2,
+            "accept": [
+              2,
+              13,
+              14
+            ]
           }
         ]
       },
@@ -27294,6 +27304,45 @@
       "finalize": {
         "telemetry": "Command Request",
         "value": 0
+      }
+    },
+    "wait_normal": {
+      "label": "Normal bekle (30036=3)",
+      "telemetries": [
+        {
+          "name": "Command Request",
+          "value": 0
+        }
+      ],
+      "atomic": true,
+      "timeoutMs": 10000,
+      "validate": {
+        "reads": [
+          {
+            "name": "BSC State",
+            "expect": 3
+          }
+        ]
+      },
+      "description": "Kompozisyon adımı (üreticide yok): Start ack Done tüm rafların Normal olduğunu garanti eder; pencere yalnız poll payı → 10000 ms."
+    },
+    "wait_manual": {
+      "label": "Manual modu bekle (30036=5)",
+      "telemetries": [
+        {
+          "name": "Command Request",
+          "value": 0
+        }
+      ],
+      "atomic": true,
+      "timeoutMs": 15000,
+      "validate": {
+        "reads": [
+          {
+            "name": "BSC State",
+            "expect": 5
+          }
+        ]
       }
     }
   },

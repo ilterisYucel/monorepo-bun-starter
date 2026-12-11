@@ -28,13 +28,13 @@ const PASSWORD = process.env.E2E_ADMIN_PASSWORD || "password1234";
  * Aktif stack'in FIELD_ID'si.
  *
  * Sıra: `FIELD_ID` env → test stack (`deployment/test-stack/site/.env`) →
- * dev stack (`deployment/v2/dev/site/.env`). Aynı anda yalnız biri ayakta.
+ * dev stack (`deployment/test-stack/.env.site`). Aynı anda yalnız biri ayakta.
  */
 export function fieldId(): string {
   if (process.env.FIELD_ID) return process.env.FIELD_ID;
   for (const candidate of [
     "deployment/test-stack/site/.env",
-    "deployment/v2/dev/site/.env",
+    "deployment/test-stack/.env.site",
   ]) {
     try {
       const env = readFileSync(resolve(process.cwd(), candidate), "utf-8");

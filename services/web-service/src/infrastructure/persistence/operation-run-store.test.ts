@@ -41,6 +41,8 @@ describe("OperationRunStore", () => {
     const calls = (db.execute as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
     expect(calls.some((s) => s.includes("CREATE TABLE IF NOT EXISTS operation_runs"))).toBe(true);
     expect(calls.some((s) => s.includes("idx_operation_runs_started"))).toBe(true);
+    // T-7: cancelled terminal durumu CHECK kısıtına eklenir.
+    expect(calls.some((s) => s.includes("'cancelled'"))).toBe(true);
   });
 
   it("begin: running INSERT — parametreler birebir", async () => {
@@ -143,8 +145,37 @@ describe("OperationRunStore", () => {
       unknown[],
     ];
     expect(sql).toContain("ORDER BY started_at DESC");
-    expect(params).toEqual([10]);
+    expect(sql).toContain("OFFSET");
+    expect(params).toEqual([10, 0]);
     expect(records).toHaveLength(1);
     expect(records[0]!.finishedAt).toBeNull();
+  });
+
+  it("listRecent: filtre + offset parametreleri sırayla bağlanır (T-7)", async () => {
+    const db = makeDb({ query: vi.fn().mockResolvedValue([]) });
+    const store = new OperationRunStore(db);
+    await store.listRecent(5, { kind: "maneuver", status: "failed", name: "pcs_charge", offset: 10 });
+    const [sql, params] = (db.query as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      unknown[],
+    ];
+    expect(sql).toContain("kind = $1");
+    expect(sql).toContain("status = $2");
+    expect(sql).toContain("name = $3");
+    expect(sql).toContain("LIMIT $4 OFFSET $5");
+    expect(params).toEqual(["maneuver", "failed", "pcs_charge", 5, 10]);
+  });
+
+  it("updateStep: state dizisindeki indeksi günceller (FR-2)", async () => {
+    const db = makeDb({ execute: vi.fn().mockResolvedValue(undefined) });
+    const store = new OperationRunStore(db);
+    await store.updateStep("run-1", { index: 2, status: "running" });
+    const [sql, params] = (db.execute as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      unknown[],
+    ];
+    expect(sql).toContain("jsonb_set(steps, '{state}'");
+    expect(sql).toContain("jsonb_typeof(steps->'state') = 'array'");
+    expect(params).toEqual(["run-1", 2, "running", null]);
   });
 });

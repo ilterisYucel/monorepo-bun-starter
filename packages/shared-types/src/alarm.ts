@@ -38,5 +38,10 @@ export interface DeviceAlarmState {
   resolved: boolean;
   resolvedBy?: string;
   resolvedAt?: string;
+  /** Operatör teyidi (ack) — kim/ne zaman. */
+  ackedBy?: string;
+  ackedAt?: string;
+  /** Çözüm notu (teknisyen). */
+  resolveNote?: string;
   lastChangedAt: string;
 }

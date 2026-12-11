@@ -1,0 +1,256 @@
+{
+  "maneuvers": [
+    {
+      "name": "fl01_startup",
+      "label": "FL-01: Başlatma",
+      "description": "PMS REV.01: S01 EMS → S16 Start → S19 Standby (A26=1 doğrulanır). S02/S03/saat senkronu extension işi (A3).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "Komut kaynağı EMS (S01)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "start",
+          "label": "PCS Start (S16)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "Standby (S19 · A26=1)"
+        }
+      ]
+    },
+    {
+      "name": "fl01_shutdown",
+      "label": "FL-01: Kapatma",
+      "description": "PMS REV.01: S06=0 → S17 Stop. BSC adımları operasyon rollback'inde.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_power_zero",
+          "label": "Aktif güç 0 (S06)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "stop",
+          "label": "PCS Stop (S17)"
+        }
+      ]
+    },
+    {
+      "name": "fl03_idle",
+      "label": "FL-03: Idle / Standby",
+      "description": "S06=0 → S19 Standby.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_power_zero",
+          "label": "Aktif güç 0 (S06)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "Standby (S19)"
+        }
+      ]
+    },
+    {
+      "name": "fl07_comm_loss",
+      "label": "FL-07: İletişim Kaybı (savunma)",
+      "description": "Referansta backend-only; savunma adımı olarak PCS durdurulur (sapma notu SPEC UC-2).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "Komut kaynağı EMS"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "stop",
+          "label": "PCS Stop"
+        }
+      ]
+    },
+    {
+      "name": "fl10_islanding",
+      "label": "FL-10: Islanding (savunma)",
+      "description": "Referansta prosedür bekliyor; savunma adımı olarak PCS durdurulur.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "Komut kaynağı EMS"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "stop",
+          "label": "PCS Stop"
+        }
+      ]
+    },
+    {
+      "name": "pcs_charge",
+      "label": "PCS Şarj",
+      "description": "FL-02 run: S16 Start → S06 −kW (fault_reset öncülü saha güvenliği — sapma notu).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "fault_reset",
+          "label": "Fault reset"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "Komut kaynağı EMS"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "start",
+          "label": "Start (S16)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "charge",
+          "label": "Şarj setpoint (S06)"
+        }
+      ]
+    },
+    {
+      "name": "pcs_discharge",
+      "label": "PCS Deşarj",
+      "description": "FL-02 run: S16 Start → S06 +kW (fault_reset öncülü saha güvenliği — sapma notu).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "fault_reset",
+          "label": "Fault reset"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "Komut kaynağı EMS"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "start",
+          "label": "Start (S16)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "discharge",
+          "label": "Deşarj setpoint (S06)"
+        }
+      ]
+    },
+    {
+      "name": "pcs_stop",
+      "label": "PCS Durdur",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "Komut kaynağı EMS"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "stop",
+          "label": "Stop (S17)"
+        }
+      ]
+    },
+    {
+      "name": "pcs_standby",
+      "label": "PCS Standby",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "fault_reset"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_power_zero",
+          "label": "S06=0"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "S19"
+        }
+      ]
+    }
+  ]
+}

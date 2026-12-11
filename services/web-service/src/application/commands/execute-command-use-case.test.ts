@@ -23,6 +23,7 @@ describe("ExecuteCommandUseCase", () => {
       params: { powerKw: 200 },
       deviceIds: ["PCS-1", "PCS-2"],
       systems: ["container-1"],
+      remoteTimeoutMs: 45000,
       timer: { durationSeconds: 30 },
       trigger: "boss:op-1",
       createdBy: "boss",
@@ -35,6 +36,7 @@ describe("ExecuteCommandUseCase", () => {
       {
         deviceIds: ["PCS-1", "PCS-2"],
         remoteSystem: "container-1",
+        remoteTimeoutMs: 45000,
         timer: { durationSeconds: 30 },
         trigger: "boss:op-1",
         createdBy: "boss",

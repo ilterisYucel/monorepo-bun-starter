@@ -15,6 +15,7 @@
     "@fastify/websocket": "11.2.0",
     "@gd-monorepo/core": "*",
     "@gd-monorepo/platform-commands": "*",
+    "@gd-monorepo/management-runtime": "*",
     "@gd-monorepo/result": "*",
     "@gd-monorepo/shared-types": "*",
     "@gd-monorepo/shared-utils": "*",

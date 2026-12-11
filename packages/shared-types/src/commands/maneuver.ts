@@ -63,8 +63,9 @@ export type OperationStep =
       params?: Record<string, unknown>;
       label?: string;
       description?: string;
+      manual?: { text?: string };
     }
-  | { maneuver: string; params?: Record<string, unknown>; label?: string; description?: string }
+  | { maneuver: string; params?: Record<string, unknown>; label?: string; description?: string; manual?: { text?: string } }
   | {
       commands: CommandStep[];
       mode?: "parallel" | "sequential";
@@ -72,6 +73,7 @@ export type OperationStep =
       params?: Record<string, unknown>;
       label?: string;
       description?: string;
+      manual?: { text?: string };
     };
 
 /** Operasyon kaydı (§6) — 1+ sistem; uzak adım + yerel adım karışımı. */
@@ -137,6 +139,7 @@ export const commandStepSchema = z
       .optional(),
     params: z.record(z.unknown()).optional(),
     timer: commandTimerSchema.optional(),
+    manual: z.object({ text: z.string().min(1).optional() }).strict().optional(),
   })
   .strict()
   .refine(
@@ -183,6 +186,8 @@ const operationStepBase = {
   /** Yalnız UI gösterimi (manevra/operasyon adımı etiketi + açıklaması). */
   label: z.string().min(1).optional(),
   description: z.string().min(1).optional(),
+  /** Manuel onay adımı — `await_manual` (FR-4). */
+  manual: z.object({ text: z.string().min(1).optional() }).strict().optional(),
 };
 
 const remoteOperationStepSchema = z

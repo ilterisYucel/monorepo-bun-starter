@@ -27096,7 +27096,7 @@
         }
       ],
       "atomic": true,
-      "timeoutMs": 35000,
+      "timeoutMs": 30000,
       "validate": {
         "reads": [
           {
@@ -27178,7 +27178,7 @@
         }
       ],
       "atomic": true,
-      "timeoutMs": 15000,
+      "timeoutMs": 10000,
       "validate": {
         "reads": [
           {
@@ -27294,6 +27294,45 @@
       "finalize": {
         "telemetry": "Command Request",
         "value": 0
+      }
+    },
+    "wait_normal": {
+      "label": "Normal bekle (30036=3)",
+      "telemetries": [
+        {
+          "name": "Command Request",
+          "value": 0
+        }
+      ],
+      "atomic": true,
+      "timeoutMs": 10000,
+      "validate": {
+        "reads": [
+          {
+            "name": "BSC State",
+            "expect": 3
+          }
+        ]
+      },
+      "description": "Kompozisyon adımı (üreticide yok): Start ack Done tüm rafların Normal olduğunu garanti eder; pencere yalnız poll payı → 10000 ms."
+    },
+    "wait_manual": {
+      "label": "Manual modu bekle (30036=5)",
+      "telemetries": [
+        {
+          "name": "Command Request",
+          "value": 0
+        }
+      ],
+      "atomic": true,
+      "timeoutMs": 15000,
+      "validate": {
+        "reads": [
+          {
+            "name": "BSC State",
+            "expect": 5
+          }
+        ]
       }
     }
   },

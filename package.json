@@ -23,16 +23,14 @@
     "graph": "nx graph",
     "clean": "nx run-many --target=clean",
     "test:integration": "bun tools/stack-ready.mjs && vitest run --config tests/integration/vitest.config.ts",
-    "dev:stack:up": "docker compose --env-file deployment/v2/dev/simulator-app/.env -f deployment/v2/dev/simulator-app/docker-compose.yml -f deployment/v2/dev/simulator-app/docker-compose.host-ports.yml up -d --build && docker compose --env-file deployment/v2/dev/container/.env -f deployment/v2/dev/container/docker-compose.yml up -d --build --remove-orphans && docker compose --env-file deployment/v2/dev/container2/.env -f deployment/v2/dev/container2/docker-compose.yml up -d --build && docker compose --env-file deployment/v2/dev/site/.env -f deployment/v2/dev/site/docker-compose.yml up -d --build && bun tools/stack-ready.mjs",
-    "dev:stack:down": "docker compose --env-file deployment/v2/dev/site/.env -f deployment/v2/dev/site/docker-compose.yml down && docker compose --env-file deployment/v2/dev/container2/.env -f deployment/v2/dev/container2/docker-compose.yml down && docker compose --env-file deployment/v2/dev/container/.env -f deployment/v2/dev/container/docker-compose.yml down --remove-orphans && docker compose --env-file deployment/v2/dev/simulator-app/.env -f deployment/v2/dev/simulator-app/docker-compose.yml down",
-    "start:demo-integration": "docker compose --env-file deployment/v2/dev/simulator-app/.env -f deployment/v2/dev/simulator-app/docker-compose.yml -f deployment/v2/dev/simulator-app/docker-compose.host-ports.yml up -d --build && docker compose --env-file deployment/v2/dev/container/.env -f deployment/v2/dev/container/docker-compose.yml up -d --build --remove-orphans && docker compose --env-file deployment/v2/dev/container2/.env -f deployment/v2/dev/container2/docker-compose.yml up -d --build && docker compose --env-file deployment/v2/dev/site/.env -f deployment/v2/dev/site/docker-compose.yml up -d --build && bun tools/stack-ready.mjs",
-    "stop:demo-integration": "docker compose --env-file deployment/v2/dev/site/.env -f deployment/v2/dev/site/docker-compose.yml down && docker compose --env-file deployment/v2/dev/container2/.env -f deployment/v2/dev/container2/docker-compose.yml down && docker compose --env-file deployment/v2/dev/container/.env -f deployment/v2/dev/container/docker-compose.yml down --remove-orphans && docker compose --env-file deployment/v2/dev/simulator-app/.env -f deployment/v2/dev/simulator-app/docker-compose.yml down",
     "test:integration:data": "vitest run --config tests/integration/vitest.data.config.ts",
-    "test:integration:sim": "bun tools/sim-runtime.mjs ready && vitest run --config tests/integration/vitest.sim.config.ts",
+    "test:integration:sim": "bun tools/test-stack.mjs up && vitest run --config tests/integration/vitest.sim.config.ts",
     "test:integration:stack": "bun tools/test-stack.mjs ready && bun tools/stack-ready.mjs && vitest run --config tests/integration/vitest.stack.config.ts",
     "test-stack:up": "bun tools/test-stack.mjs up",
     "test-stack:down": "bun tools/test-stack.mjs down",
-    "test-stack:ready": "bun tools/test-stack.mjs ready"
+    "test-stack:ready": "bun tools/test-stack.mjs ready",
+    "maneuvers:check": "bun tools/maneuver-snapshot-check.mjs",
+    "data:usage": "bun tools/stack-data-usage.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",

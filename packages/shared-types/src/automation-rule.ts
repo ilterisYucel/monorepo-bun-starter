@@ -8,10 +8,18 @@ import { z } from "zod";
  * Kural koşul operatörü.
  * Değerlendirme sırası: "eq" eşitlik, "neq" eşitsizlik, "gt"/"gte"/"lt"/"lte"
  * sayısal sıralama — karşılaştırma RuleEvaluator'da yapılır.
+ * "stale" (FL-09): telemetri TAZE DEĞİLSE (değer yok) veya değeri `threshold`
+ * ms boyunca DEĞİŞMEDİYSE koşul TRUE. Kalp atışı donması / link kaybı
+ * tespiti için — bayat değerler snapshot'ta zaten düşürülür (maxAgeMs).
  */
-export type RuleOperator = "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "abs_gt" | "abs_gte";
+export type RuleOperator =
+  | "eq" | "neq" | "gt" | "gte" | "lt" | "lte"
+  | "abs_gt" | "abs_gte"
+  | "stale";
 
-export const ruleOperatorSchema = z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "abs_gt", "abs_gte"]);
+export const ruleOperatorSchema = z.enum([
+  "eq", "neq", "gt", "gte", "lt", "lte", "abs_gt", "abs_gte", "stale",
+]);
 
 /**
  * Cihaz seçicisi.

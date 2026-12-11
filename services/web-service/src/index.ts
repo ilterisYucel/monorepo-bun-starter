@@ -95,6 +95,8 @@ export async function main() {
     mfaEnrollUseCase: c.mfaEnrollUseCase as any,
     mfaRequiredRoles: authCfg.mfaRequiredRoles,
     realtime,
+    redis,
+    containerProxy: c.containerProxy as any,
     fieldContainers: c.fieldContainers as any,
     containerTelemetry: c.containerTelemetry as any,
     fieldEventCollector: c.fieldEventCollector as any,

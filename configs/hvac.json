@@ -1205,6 +1205,28 @@
         }
       ],
       "timeoutMs": 3000
+    },
+    "force_standby": {
+      "label": "Zorunlu Bekleme (FSS)",
+      "telemetries": [
+        {
+          "name": "Forced Enable Switch",
+          "value": 1
+        },
+        {
+          "name": "Forced Standby",
+          "value": 1
+        },
+        {
+          "name": "Forced Cooling",
+          "value": 0
+        },
+        {
+          "name": "Forced Heating",
+          "value": 0
+        }
+      ],
+      "timeoutMs": 3000
     }
   },
   "pollIntervalMs": 1000,

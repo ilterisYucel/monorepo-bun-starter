@@ -2,11 +2,99 @@
   "rules": [
     {
       "name": "r06_recovery",
-      "enabled": true,
-      "cooldownMs": 60000,
+      "enabled": false,
+      "cooldownMs": 300000,
       "armAfterFalse": true,
       "when": {
         "all": [
+          {
+            "device": {
+              "ids": [
+                "PCS-1"
+              ]
+            },
+            "telemetry": "PCS Fault Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 3000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-2"
+              ]
+            },
+            "telemetry": "PCS Fault Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 3000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-3"
+              ]
+            },
+            "telemetry": "PCS Fault Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 3000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-4"
+              ]
+            },
+            "telemetry": "PCS Fault Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 3000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-5"
+              ]
+            },
+            "telemetry": "PCS Fault Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 3000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-6"
+              ]
+            },
+            "telemetry": "PCS Fault Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 3000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-7"
+              ]
+            },
+            "telemetry": "PCS Fault Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 3000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-8"
+              ]
+            },
+            "telemetry": "PCS Fault Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 3000
+          },
           {
             "device": {
               "ids": [
@@ -21,25 +109,92 @@
           {
             "device": {
               "ids": [
-                "PCS-1"
+                "PCS-2"
               ]
             },
-            "telemetry": "PCS Fault Status",
+            "telemetry": "Emergency Stop Button Status",
             "op": "eq",
-            "threshold": 0
+            "threshold": 0,
+            "debounceMs": 2000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-3"
+              ]
+            },
+            "telemetry": "Emergency Stop Button Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 2000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-4"
+              ]
+            },
+            "telemetry": "Emergency Stop Button Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 2000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-5"
+              ]
+            },
+            "telemetry": "Emergency Stop Button Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 2000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-6"
+              ]
+            },
+            "telemetry": "Emergency Stop Button Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 2000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-7"
+              ]
+            },
+            "telemetry": "Emergency Stop Button Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 2000
+          },
+          {
+            "device": {
+              "ids": [
+                "PCS-8"
+              ]
+            },
+            "telemetry": "Emergency Stop Button Status",
+            "op": "eq",
+            "threshold": 0,
+            "debounceMs": 2000
           }
         ]
       },
       "then": [
         {
-          "action": "maneuver",
+          "action": "operation",
           "name": "fl06_recovery"
         },
         {
           "action": "log",
           "level": "info",
           "eventCode": "auto_rule_r06_recovery",
-          "message": "FL-06 Recovery: E-stop kalkti — sistem Standby'a dondu (manevra delegasyonu)"
+          "message": "FL-06 Recovery: tüm PCS fault'sız + E-stop kalktı → tek yol kurtarma başladı (PCS stop → BSC re-init → RMU → S18 → standby)"
         },
         {
           "action": "notify"
@@ -84,13 +239,15 @@
     },
     {
       "name": "demo_full_charge_rest",
-      "enabled": true,
+      "enabled": false,
       "cooldownMs": 600000,
       "when": {
         "all": [
           {
             "device": {
-              "ids": ["PCS-1"]
+              "ids": [
+                "PCS-1"
+              ]
             },
             "telemetry": "Battery Pack SOC",
             "op": "gte",
@@ -101,8 +258,8 @@
       },
       "then": [
         {
-          "action": "operation",
-          "name": "standby"
+          "action": "maneuver",
+          "name": "pcs_standby"
         },
         {
           "action": "log",
@@ -114,13 +271,15 @@
     },
     {
       "name": "demo_full_discharge_rest",
-      "enabled": true,
+      "enabled": false,
       "cooldownMs": 600000,
       "when": {
         "all": [
           {
             "device": {
-              "ids": ["PCS-1"]
+              "ids": [
+                "PCS-1"
+              ]
             },
             "telemetry": "Battery Pack SOC",
             "op": "lte",
@@ -131,14 +290,44 @@
       },
       "then": [
         {
-          "action": "operation",
-          "name": "standby"
+          "action": "maneuver",
+          "name": "pcs_standby"
         },
         {
           "action": "log",
           "level": "info",
           "eventCode": "demo_full_discharge_rest",
           "message": "Demo: SOC <= 3,5 — tam deşarj sonrası dinlenmeye geçildi"
+        }
+      ]
+    },
+    {
+      "name": "pcs_comm_loss",
+      "cooldownMs": 60000,
+      "armAfterFalse": true,
+      "when": {
+        "any": [
+          {
+            "device": {
+              "types": [
+                "pcs"
+              ]
+            },
+            "telemetry": "PCS Operation Status",
+            "op": "stale",
+            "threshold": 10000
+          }
+        ]
+      },
+      "then": [
+        {
+          "action": "log",
+          "level": "error",
+          "eventCode": "pcs_comm_loss",
+          "message": "PCS telemetrisi 10 s taze degil — iletisim kaybi (FL-07/FL-09)"
+        },
+        {
+          "action": "notify"
         }
       ]
     }

@@ -1,0 +1,214 @@
+<meta charset="utf-8">
+<title>GD-PMS Project Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<!--CSS-->
+<div class="app">
+  <header class="top">
+    <button type="button" class="brand" data-go="home" aria-label="GDEMS home"><span class="logo" role="img" aria-label="GDEMS"></span><span>PMS</span></button>
+    <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+    <nav class="tabs" role="tablist" aria-label="Project screens" id="tabs" hidden>
+      <button type="button" role="tab" data-view="plant">Plant overview</button>
+      <button type="button" role="tab" data-view="site">Site layout</button>
+      <button type="button" role="tab" data-view="ops">Operations</button>
+      <button type="button" role="tab" data-view="grid">Grid · TEİAŞ</button>
+      <button type="button" role="tab" data-view="devices">Devices</button>
+      <button type="button" role="tab" data-view="faults">Event &amp; Fault <span class="badge" id="faultBadge" hidden></span></button>
+      <button type="button" role="tab" data-view="hist">History &amp; Data</button>
+    </nav>
+    <div class="r">
+      <span class="seg sm chk" role="group" aria-label="Register source on values" id="regSeg">
+        <small>Source</small><button type="button" data-regt="tip" aria-pressed="false" title="Hover a value: register, device, TimescaleDB path"><i class="ck"></i>Tooltip</button><button type="button" data-regt="inline" aria-pressed="false" title="Show the register next to each value"><i class="ck"></i>Inline</button>
+      </span>
+      <span class="seg sm" role="group" aria-label="Theme" id="themeSeg">
+        <button type="button" data-theme-set="light" aria-pressed="false" title="Light"><!--sun-->Light</button><button type="button" data-theme-set="dark" aria-pressed="false" title="Dark"><!--moon-->Dark</button>
+      </span>
+      <span class="demo">Demo data</span>
+      <span class="userchip" id="userChip" title="Signed-in user – every command is logged with this name"><span class="uc-ic" aria-hidden="true"></span><b id="userName">—</b><button type="button" class="link" id="usrBtn" hidden>Users</button><button type="button" class="link" data-signout>Sign out</button></span>
+      <span class="clock num" id="clock">14:32:10</span><small class="tz" id="tz"></small>
+    </div>
+    <div class="topstat" id="topStat" aria-label="Site status (compact)"></div>
+  </header>
+
+  <div class="regbar" id="regBar" role="note"><b>Register view</b><span class="k-reg">register · device · address · FC · name</span><span class="k-calc">PMS calculation ← registers used</span><span class="k-nomap">device known · register map not supplied</span><span class="k-model">simulation / configuration only</span><span>hover any marked value for the full source card</span></div>
+
+  <!-- ═══════ HOME ═══════ -->
+  <main id="vHome" class="home">
+    <div class="hero"><span class="logo" role="img" aria-label="GDEMS"></span><p>Green Diamond energy management · power plant controller</p></div>
+    <div class="home-head"><h1>Projects</h1><p>Select a project on the map or in the list to open its control console.</p></div>
+    <div class="home-grid">
+      <section class="card mapcard"><header><h2>Portfolio map<small>Türkiye &amp; Europe · hover a site for live data</small></h2><span class="map-leg"><i class="dis"></i>discharging <i class="chg"></i>charging <i class="idle"></i>standby <i class="alarm"></i>fault</span></header>
+        <div class="mapwrap" id="mapWrap"><svg class="homemap" id="homeMap" tabindex="0" role="img" aria-label="Map of Türkiye and part of Europe with project sites"></svg><div class="maptip" id="mapTip" hidden></div>
+          <div class="mapctl" role="group" aria-label="Map zoom"><button type="button" data-mapz="in" title="Zoom in" aria-label="Zoom in">+</button><span id="mapZoomLvl">1.0×</span><button type="button" data-mapz="out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" data-mapz="site" title="Zoom to the projects" aria-label="Zoom to the projects">◎</button><button type="button" data-mapz="home" title="Reset view" aria-label="Reset view">⌂</button></div>
+          <p class="maphint">Scroll or pinch to zoom · drag to pan · double-click to zoom in</p></div>
+        <p class="map-src">Country outlines: Natural Earth 1:50m (public domain)</p></section>
+      <div class="home-side">
+        <div class="projects" id="projects"></div>
+        <button type="button" class="pnew-sm" data-go="new"><span class="ki"></span><span><b>New project</b><small>Set up a new site (coming later)</small></span></button>
+      </div>
+    </div>
+    <section class="card amcard" id="amCard" aria-label="Asset management">
+      <header><h2>Asset management<small>portfolio revenue and energy · market data EPİAŞ (synthetic until the API is connected)</small></h2></header>
+      <div id="amProjects"></div>
+      <header class="subh"><h2>Market · EPİAŞ<small>GÖP PTF · GİP AOF · SMF · TL/MWh · hourly</small></h2><div class="seg" role="group" aria-label="Day" id="amDaySeg"></div></header>
+      <div class="mkbody" id="amMarket"></div>
+    </section>
+  </main>
+
+  <!-- ═══════ NEW PROJECT (placeholder) ═══════ -->
+  <main id="vNew" class="newp" hidden>
+    <section class="card">
+      <header><h2>New project</h2><button type="button" class="btn" data-go="home">Back to projects</button></header>
+      <div class="newp-body">
+        <p class="lead">Project setup will be added in a later release. This page reserves its place in the flow.</p>
+        <div class="ghost">
+          <label class="fld"><span>Project name</span><input type="text" id="np1" disabled placeholder="e.g. Site name"></label>
+          <label class="fld"><span>Location</span><input type="text" id="np2" disabled placeholder="City, country"></label>
+          <label class="fld"><span>Power / capacity</span><input type="text" id="np3" disabled placeholder="MWe / MWh"></label>
+          <label class="fld"><span>Single-line and layout drawings</span><input type="text" id="np4" disabled placeholder="Upload (coming later)"></label>
+        </div>
+        <button type="button" class="btn btn-primary" disabled>Create project</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ═══════ PROJECT ═══════ -->
+  <div id="vProject" hidden>
+    <section class="pinfo" id="pinfo" aria-label="Project data"></section>
+    <div class="stbar" id="stBar"></div>
+    <div class="kpis" id="kpis"></div>
+
+    <section class="card plantcard" id="plantCard" aria-label="Plant overview">
+      <header><h2>Plant overview<small>grid ← collector ← BESS and main-source MV stations · click a BESS station to open it in Site layout · a source station to show it below</small></h2></header>
+      <div class="po-wrap"><div class="po-svg" id="poSvg"></div><div class="po-side" id="poSide"></div></div>
+      <div class="charts one"><div id="chPlant"></div></div>
+      <div class="po-minis" id="poMinis" aria-label="Small trends · last 6 h"></div>
+      <div class="pkwrap" id="chPeakWrap"><div class="charts one"><div id="chPeak"></div></div><p class="peaksum" id="peakSum"></p></div>
+      <details class="po-srcwrap" id="poSrcWrap"><summary id="poSrcSum"></summary><div class="tblwrap"><table class="dt po-tbl" id="poSrcTbl"></table></div></details>
+    </section>
+
+    <section class="card readycard" id="readyCard" aria-label="Plant and group readiness" hidden></section>
+
+    <!-- Trends (top) -->
+    <section class="card trends" id="trends">
+      <header><h2>Trends<small>up to the last 4 h · shaded = rest period</small></h2></header>
+      <div class="charts"><div id="chSoc"></div><div id="chPow"></div><div id="chTemp"></div></div>
+    </section>
+
+    <!-- Main-source MV station (rough site view) -->
+    <section class="card srcview" id="vSrc" hidden>
+      <header><h2 id="srcTitle">PV MV station<small>single line · where the energy comes from · current, voltage, power</small></h2><div class="seg stnav" role="group" aria-label="MV station" id="stNav2"></div></header>
+      <div class="mgrid g5 srckpi" id="srcKpi"></div>
+      <div class="po-svg" id="srcSvg"></div>
+    </section>
+
+    <!-- Site layout -->
+    <div class="main" id="vSite">
+      <section class="card">
+        <header>
+          <h2>Site layout<small>Physical layout × single line · click an MV cell or a group</small></h2>
+          <div class="seg stnav" role="group" aria-label="MV station" id="stNav"></div>
+          <div class="seg" role="group" aria-label="Battery colouring">
+            <button type="button" data-ov="status" aria-pressed="true">Status</button><button type="button" data-ov="soc" aria-pressed="false">SOC</button><button type="button" data-ov="soh" aria-pressed="false">SOH</button><button type="button" data-ov="temp" aria-pressed="false">Temperature</button>
+          </div>
+        </header>
+        <div class="mimic-wrap"><svg class="mimic" id="mimic" role="img" aria-label="BESS MV station site layout and single-line diagram"></svg></div>
+        <div class="legend" id="legend"></div>
+      </section>
+      <aside class="side">
+        <section class="card"><div class="detail" id="detail"></div></section>
+      </aside>
+    </div>
+
+    <!-- Devices -->
+    <div class="devices" id="vDevices" hidden>
+      <nav class="card dtree" aria-label="Devices"><header><h2>Devices<small>click a device in the site layout to jump here</small></h2></header><div id="dTree"></div></nav>
+      <div class="dmain">
+        <section class="card"><div class="dbody" id="dBody"></div></section>
+        <section class="card" id="dPcsCard" hidden><header><h2>PCS trend<small id="pcsChTitle"></small></h2></header><div class="charts two"><div id="chPcsP"></div><div id="chPcsT"></div></div></section>
+        <section class="card" id="dMeterCard" hidden><header><h2>H03 metering · trends<small>last 4 h · CT 750/5 A · VT 36/√3 kV · shaded = rest period</small></h2></header><div class="charts mt"><div id="chMtP"></div><div id="chMtV"></div><div id="chMtF"></div><div id="chMtPF"></div></div></section>
+        <section class="card" id="dThermCard" hidden><header><h2>Container thermal<small>last 4 h · whole container · shaded = HVAC cooling / heating</small></h2></header><div class="charts one"><div id="chTherm"></div></div></section>
+      </div>
+    </div>
+
+    <!-- Operations -->
+    <nav class="optabs" role="tablist" aria-label="Operation groups" id="opTabs" hidden></nav>
+    <div class="ops" id="vOps" hidden>
+      <nav class="card mlist" aria-label="Maneuvers"><header><h2 id="mlTitle">Charge-Discharge</h2></header><div id="mList"></div>
+        <p class="note">Recovery, communication loss and islanding run automatically in the backend. The Stop button (status line at the top) ends what the selected groups are doing and leaves them in Idle / Standby – nothing goes offline.</p></nav>
+      <section class="card mform"><div id="mForm"></div></section>
+      <div class="side">
+        <section class="card"><header><h2>Active program</h2><button type="button" class="btn btn-warn sm" id="progStop" title="Ends the running charge / discharge; the groups go to Idle / Standby automatically">End program</button></header><div class="active" id="progCard"></div></section>
+        <section class="card"><header><h2>Sequences<small>step by step, with manual confirmations</small></h2></header><ol class="seqs" id="seqs"></ol></section>
+        <section class="card"><header><h2 id="stTitle">MV Station #1</h2></header><div class="station" id="station"></div></section>
+      </div>
+    </div>
+
+    <!-- Grid (TEİAŞ) -->
+    <div class="market" id="vGrid" hidden>
+      <section class="card"><header><h2>TEİAŞ · grid code &amp; ancillary services<small>telemetry, PFK, P–Q, frequency ranges · plant level</small></h2><label class="inl dsub" for="mkR">PFK example reserve R (MW) <input id="mkR" type="number" min="0" max="50" step="0.5" value="10"></label></header><div class="mkbody" id="mkGrid"></div></section>
+    </div>
+
+    <!-- Faults -->
+    <div class="faults" id="vFaults" hidden>
+      <section class="card">
+        <header><h2>Faults</h2><div class="seg" role="group" aria-label="Fault filter" id="fFilter"><button type="button" data-ff="active" aria-pressed="true">Active</button><button type="button" data-ff="resolved" aria-pressed="false">Resolved</button><button type="button" data-ff="all" aria-pressed="false">All</button></div></header>
+        <div class="ffilt"><label><span>Group</span><select id="fGroup" aria-label="Filter by group"></select></label><label><span>Severity</span><select id="fSev" aria-label="Filter by severity"><option value="all">All</option><option value="alarm">Critical</option><option value="warn">Warning</option><option value="info">Info</option></select></label><span class="dsub" id="fCount"></span></div>
+        <ol class="flist" id="fList"></ol>
+      </section>
+      <section class="card"><div class="fdetail" id="fDetail"></div></section>
+      
+      <section class="card flogcard"><header><h2>Fault log<small id="flCount"></small></h2><span class="row"><input type="search" id="flQ" class="logq" placeholder="Fault, user, action…" aria-label="Search the fault log"><button type="button" class="btn sm" id="flCsv" title="Fault history of every fault: who · what · when, technician, fix time, photos">Export fault log CSV</button><button type="button" class="btn sm" id="logCsv" title="All PMS and plant events">Export event log CSV</button></span></header><div class="tblwrap" id="fLog"></div></section>
+    </div>
+
+    <!-- History & Data -->
+    <div class="hist" id="vHist" hidden><section class="card"><header><h2>History &amp; Data<small>register trends · choose devices, range and resolution · export to Excel</small></h2></header><div id="hsBody"></div></section></div>
+
+    <!-- Event log (bottom, full width) -->
+    <section class="card logcard" id="logCard">
+      <header><h2>Event log<small id="logCount"></small></h2>
+        <div class="seg" role="group" aria-label="Log filter" id="logFilter"><button type="button" data-lf="all" aria-pressed="true">All</button><button type="button" data-lf="alarm" aria-pressed="false">Alarms</button><button type="button" data-lf="warn" aria-pressed="false">Warnings</button><button type="button" data-lf="info" aria-pressed="false">Info</button></div><input type="search" id="logQ" class="logq" placeholder="Search events, users…" aria-label="Search events"></header>
+      <ol class="log long" id="log"></ol>
+    </section>
+  </div>
+  <!-- ═══════ SIGN IN (shown when the console opens) ═══════ -->
+  <dialog id="loginDlg" class="login" aria-labelledby="loginTtl">
+    <form method="dialog" id="loginForm" autocomplete="off">
+      <div class="lg-head"><span class="logo" role="img" aria-label="GDEMS"></span><span>PMS</span></div>
+      <h2 id="loginTtl">Sign in</h2>
+      <p class="dsub">Every command, acknowledgement and change is recorded with your user name.</p>
+      <label class="fld"><span>User name</span><input id="lgUser" type="text" autocomplete="username" required></label>
+      <label class="fld"><span>Password</span><input id="lgPass" type="password" autocomplete="current-password" placeholder="not checked in this demo"></label>
+      <p class="lg-err" id="lgErr" role="alert"></p>
+      <button type="submit" class="btn btn-primary" id="lgGo">Sign in</button>
+      <details class="lg-demo"><summary>Demo accounts</summary><div id="lgAccounts"></div><p class="dsub">Password check is not active yet – any password (or none) is accepted.</p></details>
+    </form>
+  </dialog>
+
+  <p class="foot"><span class="logo" role="img" aria-label="GDEMS"></span>Illustrative interface · simulated data · topology GDE-202030 S-002 / E-001 · registers LGES Flex BSC JF1 Rev AF, PCS reference map (Wattox MPCS Modbus V1.0 – Power Electronics map pending), Envicool MC series A3 · storage TimescaleDB · AUX loads GDESS Calculation_BESS_03.02.2026</p>
+</div>
+
+<div id="tunOverlay" class="tun-overlay" role="dialog" aria-modal="true" aria-labelledby="tunTitle" hidden>
+  <header class="tun-bar"><b id="tunTitle">Container console</b><button type="button" class="btn" id="tunCloseBtn" title="Close the container console (Esc)">✕ Close console</button></header>
+  <div class="tun-body" id="tunBody"></div>
+</div>
+<dialog id="usrDlg" aria-labelledby="usrTtl"><div class="dlg"><header><h2 id="usrTtl">Users &amp; roles</h2><button type="button" class="btn" id="usrClose">Close</button></header><div id="usrBody"></div></div></dialog>
+<dialog id="esDlg" aria-labelledby="esTitle"><div class="dlg es-dlg"><header><h2 id="esTitle">Stop</h2><button type="button" class="btn" id="esClose">Close</button></header><div id="esBody"></div></div></dialog>
+<dialog id="dlg" aria-labelledby="dlgTitle"><div class="dlg"><header><h2 id="dlgTitle"></h2><button type="button" class="btn" id="dlgClose">Close</button></header><div id="dlgBody"></div></div></dialog>
+
+<div id="legendTpl" hidden>
+  <span class="k"><svg viewBox="0 0 30 14"><line x1="2" y1="7" x2="28" y2="7" stroke="var(--flow-dis)" stroke-width="3" stroke-dasharray="3 5" stroke-linecap="round"/></svg>Discharge → grid</span>
+  <span class="k"><svg viewBox="0 0 30 14"><line x1="2" y1="7" x2="28" y2="7" stroke="var(--flow-chg)" stroke-width="3" stroke-dasharray="3 5" stroke-linecap="round"/></svg>Charge ← grid</span>
+  <span class="k"><svg viewBox="0 0 30 14"><line x1="2" y1="7" x2="28" y2="7" stroke="var(--live)" stroke-width="2.2"/></svg>Energised</span>
+  <span class="k"><svg viewBox="0 0 30 14"><line x1="2" y1="7" x2="28" y2="7" stroke="var(--dead)" stroke-width="1.8" stroke-dasharray="4 3"/></svg>De-energised</span>
+  <span class="k"><svg viewBox="0 0 30 14"><line x1="2" y1="7" x2="28" y2="7" stroke="var(--maint)" stroke-width="2" stroke-dasharray="2 3"/></svg>Earthed</span>
+  <span class="k"><svg viewBox="0 0 30 14"><rect x="10" y="2" width="10" height="10" fill="var(--live)" stroke="var(--live)"/></svg>CB closed</span>
+  <span class="k"><svg viewBox="0 0 30 14"><rect x="10" y="2" width="10" height="10" fill="var(--panel)" stroke="var(--live)" stroke-width="1.4"/></svg>CB open</span>
+  <span class="k"><svg viewBox="0 0 30 14"><rect x="10" y="2" width="10" height="10" fill="var(--panel)" stroke="var(--warn)" stroke-width="2"/></svg>CB tripped</span>
+  <span class="k"><svg viewBox="0 0 30 14"><circle cx="4" cy="10" r="2.4" fill="var(--live)"/><line x1="26" y1="5" x2="26" y2="14" stroke="var(--live)" stroke-width="2"/><line x1="4" y1="10" x2="22" y2="0" stroke="var(--live)" stroke-width="2" stroke-linecap="round"/></svg>Disconnector open</span>
+  <span class="k"><svg viewBox="0 0 30 14"><line x1="15" y1="0" x2="15" y2="6" stroke="var(--maint)" stroke-width="1.8"/><line x1="8" y1="7" x2="22" y2="7" stroke="var(--maint)" stroke-width="1.8"/><line x1="10.5" y1="10" x2="19.5" y2="10" stroke="var(--maint)" stroke-width="1.8"/><line x1="13" y1="13" x2="17" y2="13" stroke="var(--maint)" stroke-width="1.8"/></svg>Earthing switch closed</span>
+  <span class="k"><svg viewBox="0 0 30 14"><circle cx="15" cy="7" r="5.2" fill="var(--panel)" stroke="var(--muted)"/><text x="15" y="10" text-anchor="middle" font-size="7" font-weight="700" fill="var(--muted)">M</text></svg>Motorised (remote)</span>
+  <span class="k"><svg viewBox="0 0 30 14"><rect x="4" y="1" width="6" height="12" rx="1" fill="rgba(var(--cold-rgb),.6)" stroke="var(--cold)" stroke-width="1.4"/><rect x="12" y="1" width="6" height="12" rx="1" fill="rgba(120,132,142,.2)" stroke="var(--line)"/><rect x="20" y="1" width="6" height="12" rx="1" fill="rgba(var(--hot-rgb),.6)" stroke="var(--alarm)" stroke-width="1.4"/></svg>Rack &lt;19 · 19–25 · &gt;25 °C</span>
+</div>
+<!--JS-->

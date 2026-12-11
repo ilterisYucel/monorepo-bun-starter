@@ -9,6 +9,7 @@ import type {
 import { CycleSnapshotStore } from "./cycle-snapshot-store";
 import { RuleEvaluator } from "./rule-evaluator";
 import { ActionExecutor } from "./action-executor";
+import type { ManagementRuntime } from "./management-runtime";
 
 /** ManagementService yapılandırması — tek obje (DI kuralı 3). */
 export interface ManagementServiceConfig {
@@ -19,6 +20,8 @@ export interface ManagementServiceConfig {
   snapshotStore: CycleSnapshotStore;
   /** Değerlendirme döngüsü aralığı (ms). */
   evaluationIntervalMs: number;
+  /** Extension runtime'ı (yoksa yalnızca kural motoru çalışır). */
+  runtime?: ManagementRuntime;
 }
 
 /**
@@ -40,6 +43,7 @@ export class ManagementService {
   private readonly executor: ActionExecutor;
   private readonly snapshotStore: CycleSnapshotStore;
   private readonly evaluationIntervalMs: number;
+  private readonly runtime: ManagementRuntime | undefined;
 
   private running = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -51,6 +55,7 @@ export class ManagementService {
     this.executor = config.executor;
     this.snapshotStore = config.snapshotStore;
     this.evaluationIntervalMs = config.evaluationIntervalMs;
+    this.runtime = config.runtime;
   }
 
   /** Komut — worker + değerlendirme döngüsünü başlatır. */
@@ -67,6 +72,7 @@ export class ManagementService {
       { concurrency: 5 },
     );
 
+    await this.runtime?.start();
     this.scheduleNextTick();
   }
 
@@ -80,6 +86,7 @@ export class ManagementService {
     await Promise.allSettled(
       fired.map((rule) => this.executor.execute(rule)),
     );
+    await this.runtime?.runCycle();
     return fired.length;
   }
 
@@ -91,6 +98,7 @@ export class ManagementService {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
+    await this.runtime?.stop();
     await this.mq.close();
   }
 
