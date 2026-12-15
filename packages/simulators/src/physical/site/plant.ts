@@ -14,12 +14,13 @@
 
 import type { IModbusSimulatorAdapter } from "@gd-monorepo/shared-types";
 import { CbSimulator, CbSimulatorAdapter } from "../../cb";
-import { ControlPanelIoAdapter, ControlPanelIoSimulator } from "../../control-panel-io";
+import { ControlPanelIoAdapter, ControlPanelIoSimulator, IO_DISCRETE } from "../../control-panel-io";
 import { DcMeterAdapter, DcMeterSimulator } from "../../dc-meter";
 import { DcOutputSimulator, DcOutputSimulatorAdapter } from "../../dc-output";
 import { DemoMvStationAdapter, DemoMvStationSimulator } from "../../demo-mv-station";
 import { EnergyAnalyzerSimulator, EnergyAnalyzerSimulatorAdapter } from "../../energy-analyzer";
-import { FssAdapter, FssSimulator } from "../../fss";
+import { FSS_DISCRETE, FSS_INPUT, FssAdapter, FssSimulator } from "../../fss";
+import { ZONE_STATE as FSS_ZONE_STATE } from "../../fss/register-map";
 import { ImdAdapter, ImdSimulator } from "../../imd";
 import { EventLog } from "../core/events";
 import { makeRng } from "../core/util";
@@ -35,7 +36,17 @@ import { wattoxBmsFace, wattoxEmsFace } from "../faces/wattox-face";
 import { connectorFace, hvacFace, legacyFace } from "../faces/misc-faces";
 import { internalRead } from "../faces/face-base";
 import { BmsLink, auditMapping, type MappingFile } from "../link/bms-link";
-import { AUX_SIGNAL, DcMeterPort, InsulationPort } from "./aux-ports";
+import {
+  AUX_LOAD_KW,
+  AUX_SIGNAL,
+  AuxLoadPort,
+  DcMeterPort,
+  FssPanelPort,
+  HvacSupplyPort,
+  InsulationPort,
+  StationAuxPort,
+  StationMeterPort,
+} from "./aux-ports";
 import { PipeSet } from "../link/pipe";
 import { createDefaultSolverRegistry, type ISolver, type SolverRegistry } from "../link/solver-ports";
 import { RegisterCatalog, decodePoint, type RegisterPoint } from "../registers/register-catalog";
@@ -88,6 +99,14 @@ export interface PointReading {
 
 const TRAFFIC_CAP = 3000;
 
+/**
+ * IMD sağlıklı direnç bandı (Ω) — yalnız fiziksel yol (UC-5, FR-5.1, K7).
+ * Kaynak: GD saha normal bandı 2,6–3,5 MΩ (`03-simulator-fizik-spesifikasyonu.md` §5).
+ */
+const IMD_HEALTHY_BAND_OHM = { minOhm: 2_600_000, maxOhm: 3_500_000 } as const;
+/** PCS anma gücü (MW) — OG sayacı `plantMw` (Q'daki (P/P_tesis)² terimi) için. */
+const PCS_RATED_MW = 1.725;
+
 export class Plant {
   readonly events = new EventLog();
   realism: Realism;
@@ -106,6 +125,15 @@ export class Plant {
   /** Aux sinyal portları (T-10) — Plant içi imperatif yama yerine pipe sinyali. */
   private readonly insulationPort: InsulationPort;
   private readonly dcMeterPort: DcMeterPort;
+  /** Saha ölçüm katmanı portları (SPEC SIMULATOR-SAHA-KATMANI) — hesap tüketici portta (K4). */
+  private readonly auxLoadPort: AuxLoadPort;
+  private readonly hvacSupplyPort: HvacSupplyPort;
+  private readonly fssPanelPort: FssPanelPort;
+  private readonly stationPorts = new Map<string, { meter: StationMeterPort; aux: StationAuxPort }>();
+  /** Aynı port hatası mesajı bir kez günlüğe yazılır. */
+  private readonly reportedPortErrors = new Set<string>();
+  /** Konteyner no → HVAC'lar (AUX yükü ve besleme kaybı için). */
+  private readonly hvacsByContainer = new Map<number, Mc90Hvac[]>();
   /** Dal (fider hücresi) → konteyner numaraları; site JSON `mv.stations[].feeders`'tan. */
   readonly branchMembers = new Map<string, number[]>();
   /** Solver registry — site JSON `sim.solvers` seçimini çözer (UC-4). */
@@ -144,6 +172,8 @@ export class Plant {
     this.speed = s.speed;
     this.simT = s.startHour * 3600;
     this.weather.cfg = { ...s.weather };
+    // Güneş kazancı kalibrasyonu (UC-5, FR-5.3): konteyner kW'ı zonlara eşit paylaştırılır; alan yoksa site varsayılanı.
+    if (s.thermal?.solarKw !== undefined) this.weather.cfg.solarW = (s.thermal.solarKw * 1000) / Math.max(1, this.spec.containers.hvacPerContainer);
     this.series = new SeriesPlayer({
       select: (sel) => this.select(sel),
       apply: (key, point, value, mode, source) => void this.applyPoint(key, point, value, mode, source),
@@ -154,6 +184,9 @@ export class Plant {
     });
     this.insulationPort = new InsulationPort(this.pipes);
     this.dcMeterPort = new DcMeterPort(this.pipes);
+    this.auxLoadPort = new AuxLoadPort(this.pipes);
+    this.hvacSupplyPort = new HvacSupplyPort(this.pipes);
+    this.fssPanelPort = new FssPanelPort(this.pipes);
     for (const station of this.spec.mv.stations) {
       for (const [cell, containers] of Object.entries(station.feeders)) {
         this.branchMembers.set(cell, [...containers]);
@@ -174,9 +207,27 @@ export class Plant {
       );
     }
     this.build();
+    this.buildStationPorts();
   }
 
   // ───────────────────────── kurulum ─────────────────────────
+
+  /** OG istasyonu başına H03 sayacı + AUX analizörü portlarını kurar (fider üyeliği site JSON'dan). */
+  private buildStationPorts(): void {
+    for (const station of this.spec.mv.stations) {
+      const feeders: Record<string, string[]> = {};
+      for (const d of this.model.devices) {
+        if (d.type !== "wattox-pcs" || d.feeder?.station !== station.id) continue;
+        (feeders[d.feeder.cell] ??= []).push(d.key);
+      }
+      const containers = [...new Set(Object.values(station.feeders).flat())].sort((a, b) => a - b).map((c) => `C${c}`);
+      const pcsCount = Object.values(feeders).reduce((n, keys) => n + keys.length, 0);
+      this.stationPorts.set(station.id, {
+        meter: new StationMeterPort(this.pipes, { stationId: station.id, feeders, containers, plantMw: pcsCount * PCS_RATED_MW }),
+        aux: new StationAuxPort(this.pipes, { stationId: station.id, containers }),
+      });
+    }
+  }
 
   setProfile(name: ProfileName): void {
     this.realism = profileDefaults(name);
@@ -278,6 +329,7 @@ export class Plant {
       const h = new Mc90Hvac({ id: d.key, coolingKw: sim.hvac.coolingKw, heaterKw: sim.hvac.heaterKw }, this.events, R, T);
       h.remoteOn = false;
       this.hvacs.set(d.key, h);
+      this.hvacsByContainer.set(d.container!, [...(this.hvacsByContainer.get(d.container!) ?? []), h]);
       this.zones.set(d.key, new ThermalZone(d.key, init.tempC));
       this.addServer(d.key, "hvac", { deviceId: d.deviceId, type: "hvac", name: d.name, port: d.port, face: hvacFace(h, R), container: d.container!, supportedFc: [3, 6, 16], realName: "MC90HDNC1R-L (MC Series protokol A3)", config: d.config });
     }
@@ -285,6 +337,7 @@ export class Plant {
       this.zoneRacks.set(z, racks);
       if (!this.zones.has(z)) this.zones.set(z, new ThermalZone(z, init.tempC));
     }
+    this.calibrateEnvelope(sim.thermal?.envelopeKwPerK);
 
     // — Yardımcı (legacy) cihazlar —
     const mk: Partial<Record<SiteDevice["type"], (id: string) => { sim: { tick(s: number): void } & Record<string, unknown>; adapter: IModbusSimulatorAdapter }>> = {
@@ -293,7 +346,7 @@ export class Plant {
       "dc-meter": (id) => { const s = new DcMeterSimulator({ deviceId: id }); return { sim: s as never, adapter: new DcMeterAdapter(s) }; },
       "energy-analyzer": (id) => { const s = new EnergyAnalyzerSimulator({ deviceId: id }); return { sim: s as never, adapter: new EnergyAnalyzerSimulatorAdapter(s) }; },
       "control-panel-io": (id) => { const s = new ControlPanelIoSimulator({ deviceId: id }); return { sim: s as never, adapter: new ControlPanelIoAdapter(s) }; },
-      imd: (id) => { const s = new ImdSimulator({ deviceId: id }); return { sim: s as never, adapter: new ImdAdapter(s) }; },
+      imd: (id) => { const s = new ImdSimulator({ deviceId: id, healthyBandOhm: IMD_HEALTHY_BAND_OHM }); return { sim: s as never, adapter: new ImdAdapter(s) }; },
       fss: (id) => { const s = new FssSimulator({ deviceId: id }); return { sim: s as never, adapter: new FssAdapter(s) }; },
       "demo-mv-station": (id) => { const s = new DemoMvStationSimulator({ deviceId: id }); return { sim: s as never, adapter: new DemoMvStationAdapter(s) }; },
     };
@@ -333,6 +386,22 @@ export class Plant {
         if (holder) holder.link = link;
       }
       this.strings.push(s);
+    }
+  }
+
+  /**
+   * Konteyner zarf iletimini zonlara paylaştırır (UC-5, FR-5.3): UA(zon) = konteyner UA / konteynerdeki zon sayısı.
+   * `envelopeKwPerK` yoksa zonların model varsayılanı (28 W/K) aynen kalır.
+   */
+  private calibrateEnvelope(envelopeKwPerK: number | undefined): void {
+    if (envelopeKwPerK === undefined) return;
+    const byContainer = new Map<string, ThermalZone[]>();
+    for (const [key, zone] of this.zones) {
+      const container = /^C(\d+)\./.exec(key)?.[1] ?? "";
+      byContainer.set(container, [...(byContainer.get(container) ?? []), zone]);
+    }
+    for (const group of byContainer.values()) {
+      for (const zone of group) zone.ua = (envelopeKwPerK * 1000) / group.length;
     }
   }
 
@@ -544,19 +613,122 @@ export class Plant {
 
   /** Dal enerjizasyonu — gelen hücreler VE fider hücresi kapalı olmalı (grid-chain solver). */
   branchEnergized(stationId: string, cell: string): boolean {
+    const sim = this.legacySim<DemoMvStationSimulator>(stationId);
+    if (!this.spec.mv.stations.some((x) => x.id === stationId) || !sim) return true;
+    return this.incomerClosed(stationId) && this.cellClosed(sim, cell);
+  }
+
+  /** İstasyon giriş hücreleri (H01/H02) kapalı mı; istasyon/cihaz yoksa kapalı (enerjili) sayılır. */
+  incomerClosed(stationId: string): boolean {
     const st = this.spec.mv.stations.find((x) => x.id === stationId);
     const sim = this.legacySim<DemoMvStationSimulator>(stationId);
     if (!st || !sim) return true;
-    const pos = (h: string): boolean => {
-      try {
-        return sim.cellPosition(h as never);
-      } catch {
-        return true;
-      }
-    };
-    return st.incomer.every(pos) && pos(cell);
+    return st.incomer.every((h) => this.cellClosed(sim, h));
   }
 
+  private cellClosed(sim: DemoMvStationSimulator, cell: string): boolean {
+    try {
+      return sim.cellPosition(cell as never);
+    } catch {
+      return true;
+    }
+  }
+
+  /** Konteynerin AUX beslemesi var mı — besleyen dal (gelen + fider hücresi) enerjili; fidersiz konteyner enerjili (K8). */
+  private auxEnergized(container: number): boolean {
+    const feeder = this.strings.find((s) => s.container === container && s.feeder)?.feeder;
+    return feeder === undefined || this.branchEnergized(feeder.station, feeder.cell);
+  }
+
+  /** Port çağrısı — beklenmeyen hata tick'i durdurmaz; mesaj başına bir kez olay günlüğüne yazılır (SPEC §7). */
+  private guarded(source: string, call: () => void): void {
+    try {
+      call();
+    } catch (e) {
+      const msg = `[SahaKatmanı] ${String((e as Error).message ?? e)}`;
+      if (this.reportedPortErrors.has(`${source}|${msg}`)) return;
+      this.reportedPortErrors.add(`${source}|${msg}`);
+      this.events.push("warn", source, msg);
+    }
+  }
+
+  /**
+   * Saha katmanı yayınları (SPEC SİMÜLATÖR SAHA KATMANI; K4: kuplaj hardcode değil, pipe yayını + tüketici port):
+   * - `AUX_SIGNAL.aux{Hvac,Fan,Control,DcCb,Lighting}Kw` / `auxKw` / `auxEnergized` (konteyner başına),
+   * - `AUX_SIGNAL.pcsPAc` / `pcsQAc` (PCS başına) + `stationIncomer` (istasyon başına) + `gridHz`,
+   * - `AUX_SIGNAL.fss{Fault,Discharged,SecondStage,Fire,FirstStage}` (konteyner başına).
+   * Yayınlar tick sınırında (`commit`) görünür olur; portlar sonraki tick'te okur (tek tick gecikme — Pipe K3).
+   */
+  private publishFieldLayer(): void {
+    const publish = (name: string, value: unknown, source: string): void => this.pipes.publish({ name, value, tick: this.simT, source });
+    publish(AUX_SIGNAL.gridHz, this.grid.hz, "grid");
+    for (const st of this.spec.mv.stations) publish(AUX_SIGNAL.stationIncomer(st.id), this.incomerClosed(st.id), st.id);
+    for (const s of this.strings) {
+      if (!s.pcs || !s.pcsKey) continue;
+      publish(AUX_SIGNAL.pcsPAc(s.pcsKey), s.pcs.pAc, s.pcsKey);
+      publish(AUX_SIGNAL.pcsQAc(s.pcsKey), s.pcs.qAc, s.pcsKey);
+    }
+    for (let c = 1; c <= this.spec.containers.count; c++) {
+      const name = `C${c}`;
+      const energized = this.auxEnergized(c);
+      const hvacKw = energized ? (this.hvacsByContainer.get(c) ?? []).reduce((acc, h) => acc + h.powerW / 1000, 0) : 0;
+      const parts = this.strings.filter((s) => s.container === c).map((s) => s.bsc);
+      const online = parts.reduce((n, b) => n + b.online.length, 0);
+      const racks = parts.reduce((n, b) => n + b.racks.length, 0);
+      const fanKw = online > 0 ? AUX_LOAD_KW.rackFanPerRack * online : AUX_LOAD_KW.rackFanPerRack * racks * AUX_LOAD_KW.rackFanIdleRatio;
+      const door = this.legacySim<ControlPanelIoSimulator>(`${name}.CONTROL-PANEL-IO-1`)?.readDiscreteInput(IO_DISCRETE.BATTERY_DOOR_OPEN) === true;
+      const lightingKw = door ? AUX_LOAD_KW.lighting : 0;
+      publish(AUX_SIGNAL.auxHvacKw(name), hvacKw, name);
+      publish(AUX_SIGNAL.auxFanKw(name), fanKw, name);
+      publish(AUX_SIGNAL.auxControlKw(name), AUX_LOAD_KW.control, name);
+      publish(AUX_SIGNAL.auxDcCbKw(name), AUX_LOAD_KW.dcCb, name);
+      publish(AUX_SIGNAL.auxLightingKw(name), lightingKw, name);
+      publish(AUX_SIGNAL.auxKw(name), hvacKw + fanKw + AUX_LOAD_KW.control + AUX_LOAD_KW.dcCb + lightingKw, name);
+      publish(AUX_SIGNAL.auxEnergized(name), energized, name);
+      this.publishFss(name, publish);
+    }
+  }
+
+  /** FSS kuru kontak sinyalleri (UC-4): fault / discharged / 2. aşama / yangın (herhangi bölge) / 1. aşama. */
+  private publishFss(container: string, publish: (name: string, value: unknown, source: string) => void): void {
+    const fss = this.legacySim<FssSimulator>(`${container}.FSS-1`);
+    if (!fss) return;
+    const fire = [FSS_INPUT.ZONE_1_STATE, FSS_INPUT.ZONE_2_STATE, FSS_INPUT.ZONE_3_STATE].some((a) => fss.readInputRegister(a) === FSS_ZONE_STATE.FIRE);
+    const source = `${container}.FSS-1`;
+    publish(AUX_SIGNAL.fssFault(container), fss.readDiscreteInput(FSS_DISCRETE.FAULT), source);
+    publish(AUX_SIGNAL.fssDischarged(container), fss.readDiscreteInput(FSS_DISCRETE.DISCHARGED), source);
+    publish(AUX_SIGNAL.fssSecondStage(container), fss.readDiscreteInput(FSS_DISCRETE.SECOND_STAGE), source);
+    publish(AUX_SIGNAL.fssFire(container), fire, source);
+    publish(AUX_SIGNAL.fssFirstStage(container), fss.readInputRegister(FSS_INPUT.FIRST_STAGE) === 1, source);
+  }
+
+  /**
+   * Tüketici portları — bir önceki tick'in yayınlarını okuyup cihaz ölçüm/enjeksiyon yüzlerine yazar.
+   * Beklenmeyen port hatası (`DomainError`) tick'i durdurmaz; olay günlüğüne yazılır.
+   * FSS portu, ilgili FSS/CP-IO'da fault enjeksiyonu aktifken atlanır (fault modülü kuru kontakları kendisi yazar).
+   */
+  private applyFieldPorts(): void {
+    const t = this.simT;
+    for (let c = 1; c <= this.spec.containers.count; c++) {
+      const name = `C${c}`;
+      const pm = this.legacySim<EnergyAnalyzerSimulator>(`${name}.PM5340-1`);
+      if (pm) this.guarded(`${name}.PM5340-1`, () => this.auxLoadPort.apply(pm, name, t));
+      for (const h of this.hvacsByContainer.get(c) ?? []) this.guarded(`${name}.HVAC`, () => this.hvacSupplyPort.apply(h, name, t));
+      const cpioKey = `${name}.CONTROL-PANEL-IO-1`;
+      const cpio = this.legacySim<ControlPanelIoSimulator>(cpioKey);
+      if (cpio && !this.activeFaultTarget(cpioKey) && !this.activeFaultTarget(`${name}.FSS-1`)) {
+        this.guarded(cpioKey, () => this.fssPanelPort.apply(cpio, name, t));
+      }
+    }
+    for (const [stationId, ports] of this.stationPorts) {
+      const mv = this.legacySim<DemoMvStationSimulator>(stationId);
+      if (mv) this.guarded(stationId, () => ports.meter.apply(mv, t));
+      const aux = this.legacySim<EnergyAnalyzerSimulator>(`${stationId}-AUX`);
+      if (aux) this.guarded(`${stationId}-AUX`, () => ports.aux.apply(aux, t));
+    }
+  }
+
+  /** Bir fizik adımı. */
   private physics(dt: number): void {
     this.simT += dt;
     this.events.simTime = this.simT;
@@ -649,6 +821,10 @@ export class Plant {
       zone.step(dt, heat, tOut, solar);
       this.pipes.publish({ name: `zone.${zid}.airTemp`, value: zone.airT, tick: this.simT, source: zid });
     }
+
+    // Saha ölçüm katmanı: yayınlar (bu tick) + tüketici portlar (önceki tick'in yayınları — K3).
+    this.publishFieldLayer();
+    this.applyFieldPorts();
 
     // Legacy tick
     for (const d of this.devices.values()) {

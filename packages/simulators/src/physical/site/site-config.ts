@@ -79,7 +79,18 @@ export interface SiteSpec {
     perContainer: number;
   };
   mv: {
-    stations: { id: string; name?: string; incomer: string[]; feeders: Record<string, number[]> }[];
+    stations: {
+      id: string;
+      name?: string;
+      incomer: string[];
+      feeders: Record<string, number[]>;
+      /**
+       * İstasyon AUX analizörü (UC-3, FR-3.2, K6) — opsiyonel; verilmezse/false ise cihaz ÜRETİLMEZ
+       * (mevcut site dosyaları aynen çalışır). true → `<id>-AUX` anahtarlı `energy-analyzer`,
+       * `simOnly: true` etiketiyle (`expandSite`).
+       */
+      auxAnalyzer?: boolean;
+    }[];
   };
   initial: { soc: number; tempC: number; containerSoc?: Record<string, number> };
   sim: {
@@ -87,7 +98,24 @@ export interface SiteSpec {
     speed: number;
     startHour: number;
     http: { host: string; port: number };
+    /**
+     * HVAC kapasite/ısıtıcı (kW). Alan yoksa mevcut varsayılan (9 kW / 2 kW) geçerlidir (FR-5.3).
+     * GD kalibrasyonu (A1): `coolingKw: 10.2` — kaynak: topoloji `hvac.coolKW = 10.2`
+     * (`03-simulator-fizik-spesifikasyonu.md` §5); Envicool datasheet doğrulaması açık (V-7).
+     */
     hvac: { coolingKw: number; heaterKw: number };
+    /**
+     * Konteyner termal kalibrasyonu (UC-5, FR-5.3, K7) — opsiyonel; alan yoksa model varsayılanları
+     * (zon UA 28 W/K, `weather.solarW`) aynen geçerlidir (`uyumlu` profil değişmez). Plant okur (T-12).
+     */
+    thermal?: {
+      /** Konteyner zarf iletimi (kW/K) — zonlara eşit paylaştırılır; GD: 0,46 (GDESS Calculation_BESS › Thermal Management). */
+      envelopeKwPerK?: number;
+      /** Konteyner güneş kazancı (kW, öğle tepe) — zonlara eşit paylaştırılır; GD: 1,84 (aynı hesap tablosu). */
+      solarKw?: number;
+      /** Kaynak notu (K7) — değerin nereden geldiği. */
+      source?: string;
+    };
     pcs: { altitudeM: number };
     weather: { mode: "sabit" | "gunluk"; fixedC: number; minC: number; maxC: number; solarW: number };
     bscCloseDeviationV: number;
@@ -122,6 +150,11 @@ export interface SiteDevice {
   dcMeterKey?: string;
   /** PCS: besleyen OG istasyonu + hücre. */
   feeder?: { station: string; cell: string };
+  /**
+   * Gerçek register haritası verilmemiş cihaz (K6) — SIM-ONLY etiketi. İstasyon AUX analizörü için
+   * `true` (UC-3, FR-3.2). Alan yoksa cihaz gerçek haritalıdır.
+   */
+  simOnly?: boolean;
 }
 
 export interface SiteModel {
@@ -197,6 +230,9 @@ export function normalizeSiteSpec(raw: Partial<SiteSpec> & { name: string }): Si
   const lastField = spec.network.fieldPortBase + 300;
   const lastCont = spec.network.containerPortBase + c.count * spec.network.containerPortStride;
   if (spec.network.fieldPortBase < lastCont && lastField > spec.network.containerPortBase) err("fieldPortBase konteyner port aralığıyla çakışıyor");
+  const thermal = spec.sim.thermal;
+  if (thermal?.envelopeKwPerK !== undefined && !(Number.isFinite(thermal.envelopeKwPerK) && thermal.envelopeKwPerK > 0)) err("sim.thermal.envelopeKwPerK pozitif sayı olmalı");
+  if (thermal?.solarKw !== undefined && !(Number.isFinite(thermal.solarKw) && thermal.solarKw >= 0)) err("sim.thermal.solarKw negatif olmayan sayı olmalı");
   for (const st of spec.mv.stations) {
     for (const [cell, units] of Object.entries(st.feeders)) {
       for (const u of units) if (u < 1 || u > c.count) err(`mv ${st.id}.${cell}: konteyner ${u} yok`);
@@ -229,6 +265,9 @@ export const PORT_OFFSETS = {
   fss: 53,
   controlPanelIo: 54,
 } as const;
+
+/** İstasyon AUX analizörü saha portu ofseti (`fieldPortBase` + 260 + istasyon sırası) — OG köşk (+200) ile çakışmaz. */
+const STATION_AUX_PORT_OFFSET = 260;
 
 /** Spec + kök şablonlar → tüm cihazlar, zonlar ve BSC→PCS eşlemeleri. */
 export function expandSite(spec: SiteSpec, baseDir: string): SiteModel {
@@ -381,6 +420,13 @@ export function expandSite(spec: SiteSpec, baseDir: string): SiteModel {
   }
   spec.mv.stations.forEach((st, i) => {
     devices.push({ key: st.id, deviceId: st.id, name: st.name ?? st.id, type: "demo-mv-station", scope: "field", port: fb + 200 + i + 1, config: instantiate("demo-mv-station", st.id, st.name ?? st.id, fb + 200 + i + 1), index: i + 1 });
+    // İstasyon AUX analizörü (UC-3, FR-3.2, K6): opsiyonel; gerçek harita yok → SIM-ONLY.
+    if (st.auxAnalyzer === true) {
+      const auxId = `${st.id}-AUX`;
+      const auxName = `${st.name ?? st.id} AUX Analizörü`;
+      const auxPort = fb + STATION_AUX_PORT_OFFSET + i + 1;
+      devices.push({ key: auxId, deviceId: auxId, name: auxName, type: "energy-analyzer", scope: "field", port: auxPort, config: instantiate("energy-analyzer", auxId, auxName, auxPort), index: i + 1, simOnly: true });
+    }
   });
 
   // port çakışması denetimi

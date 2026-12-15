@@ -7,6 +7,7 @@ import type { SimulatorNetworkConfig } from "../server";
 import { EnergyAnalyzerSimulatorAdapter } from "./modbus-adapter";
 import { requireDeviceId } from "../contracts";
 import type { ISimulator } from "../contracts";
+import { DomainError } from "@gd-monorepo/result";
 
 const randomFloat = (): number => {
   const buf = new Uint32Array(1);
@@ -97,6 +98,31 @@ function updatePhase(p: PhaseValues, baseCurrent: number, secs: number): void {
   p.thdVoltage += (1.0 + randomFloat() * 2.0 - p.thdVoltage) * 0.1 * secs;
 }
 
+/**
+ * Dışarıdan enjekte edilen ölçüm seti (SİMÜLATÖR SAHA KATMANI UC-1/UC-3, K4).
+ *
+ * Mühendislik birimleri: kW / kVAr / kVA / A / V / Hz. Üç faz dengeli kabul edilir
+ * (faz değerleri toplamdan türetilir). Hesap cihaza GİRMEZ — port hesaplar, cihaz yalnız gösterir.
+ */
+export interface EnergyAnalyzerMeasurements {
+  /** 3059 — toplam aktif güç (kW). */
+  readonly activePowerKw: number;
+  /** 3067 — toplam reaktif güç (kVAr). */
+  readonly reactivePowerKvar: number;
+  /** 3075 — toplam görünür güç (kVA). */
+  readonly apparentPowerKva: number;
+  /** 3083 — toplam güç faktörü (0..1; S = 0 ise 0). */
+  readonly powerFactor: number;
+  /** 3009 — faz akımı ortalaması (A). */
+  readonly currentA: number;
+  /** 3025 — hat-hat gerilim ortalaması (V). */
+  readonly voltageLL: number;
+  /** 3035 — hat-nötr gerilim ortalaması (V). */
+  readonly voltageLN: number;
+  /** 3109 — frekans (Hz). */
+  readonly frequencyHz: number;
+}
+
 export interface EnergyAnalyzerSimulatorConfig {
   readonly deviceId: string;
   /** Verilirse self-host Modbus TCP sunucusu açılır (`start()`). */
@@ -109,6 +135,8 @@ export class EnergyAnalyzerSimulator implements ISimulator {
   private readonly network: SimulatorNetworkConfig | undefined;
   private server: SimulatorServer | undefined;
   private injectedLineVoltage: number | undefined;
+  /** Port'tan enjekte edilen ölçüm seti — doluyken `tick` rastgele dalgalanma üretmez. */
+  private injected: EnergyAnalyzerMeasurements | undefined;
 
   constructor(config: EnergyAnalyzerSimulatorConfig) {
     this.deviceId = requireDeviceId(config.deviceId);
@@ -139,6 +167,62 @@ export class EnergyAnalyzerSimulator implements ISimulator {
   }
 
   /**
+   * Komut — ölçüm enjeksiyon yüzü (SPEC SIMULATOR-SAHA-KATMANI UC-1/UC-3, FR-1.2).
+   *
+   * Sözleşme:
+   * - Verilen ölçümler kayıtlara AYNEN yansır (3059/3067/3075/3083/3009/3025/3035/3109) ve
+   *   `tick` tarafından ezilmez (rastgele dalgalanma durur; enjeksiyon `clearMeasurements` ile kalkar).
+   * - Üç faz dengeli kabul edilir: güçler üçe bölünür, akım/gerilim her faza aynen yazılır.
+   * - `tick(dt)` enjekte aktif güçten ihracat enerjisini (2699) entegre eder:
+   *   ΔkWh = max(0, P)·dt/3600 (`dt` en çok 5 s sayılır — mevcut tick sınırı).
+   * - Hata kategorisi: sonlu olmayan değer → beklenmeyen → `DomainError`; sinyal yokluğu
+   *   hata değildir (port bu metodu hiç çağırmaz, cihaz mock davranışında kalır).
+   * - Yan etki: yalnız bu simülatörün iç durumu; `aux_loss` enjeksiyonu (FL-02) önceliklidir.
+   */
+  setMeasurements(measurements: EnergyAnalyzerMeasurements): void {
+    for (const [field, value] of Object.entries(measurements)) {
+      if (!Number.isFinite(value)) {
+        throw new DomainError("simulators.measurement-invalid", `[EnergyAnalyzer] ölçüm sonlu değil: ${field}`, {
+          kind: "fatal",
+          retryable: false,
+          context: { deviceId: this.deviceId, field },
+        });
+      }
+    }
+    this.injected = measurements;
+    this.applyInjected(measurements);
+  }
+
+  /** Komut — ölçüm enjeksiyonunu kaldırır; cihaz kendi mock dalgalanmasına döner (idempotent). */
+  clearMeasurements(): void {
+    this.injected = undefined;
+  }
+
+  /** Enjekte seti faz değerlerine yazar (dengeli üç faz). */
+  private applyInjected(m: EnergyAnalyzerMeasurements): void {
+    const s = this.state;
+    for (const phase of [s.phaseA, s.phaseB, s.phaseC]) {
+      phase.voltageLN = m.voltageLN;
+      phase.voltageLL = m.voltageLL;
+      phase.current = m.currentA;
+      phase.activePower = m.activePowerKw / 3;
+      phase.reactivePower = m.reactivePowerKvar / 3;
+      phase.apparentPower = m.apparentPowerKva / 3;
+      phase.powerFactor = m.powerFactor;
+    }
+    s.frequency = m.frequencyHz;
+  }
+
+  /** Toplam güç faktörü — enjekte set varsa onun PF'si, yoksa fazlardan türetilir. */
+  private totalPowerFactor(): number {
+    if (this.injected !== undefined) return this.injected.powerFactor;
+    const s = this.state;
+    const totalActive = s.phaseA.activePower + s.phaseB.activePower + s.phaseC.activePower;
+    const totalApparent = s.phaseA.apparentPower + s.phaseB.apparentPower + s.phaseC.apparentPower;
+    return totalApparent > 0.01 ? totalActive / totalApparent : 0;
+  }
+
+  /**
    * Senaryo enjeksiyonu (dev/debug komut).
    * - `aux_loss`: hat-nötr gerilimi 150.0 V'a sabitler (FL-02 tetikleyicisi)
    * - `nominal`: enjeksiyon kaldırılır (doğal dalgalanma)
@@ -161,9 +245,13 @@ export class EnergyAnalyzerSimulator implements ISimulator {
     const s = this.state;
     const secs = Math.min(elapsedSeconds, 5);
 
-    updatePhase(s.phaseA, 120, secs);
-    updatePhase(s.phaseB, 115, secs);
-    updatePhase(s.phaseC, 125, secs);
+    if (this.injected === undefined) {
+      updatePhase(s.phaseA, 120, secs);
+      updatePhase(s.phaseB, 115, secs);
+      updatePhase(s.phaseC, 125, secs);
+    } else {
+      this.applyInjected(this.injected);
+    }
 
     if (this.injectedLineVoltage !== undefined) {
       for (const phase of [s.phaseA, s.phaseB, s.phaseC]) {
@@ -175,7 +263,9 @@ export class EnergyAnalyzerSimulator implements ISimulator {
     const totalI = s.phaseA.current + s.phaseB.current + s.phaseC.current;
     s.neutralCurrent += (Math.abs(s.phaseA.current - s.phaseB.current + s.phaseC.current) * 0.15 - s.neutralCurrent) * 0.2 * secs;
 
-    s.frequency += (50.0 + (randomFloat() - 0.5) * 0.1 - s.frequency) * 0.3 * secs;
+    if (this.injected === undefined) {
+      s.frequency += (50.0 + (randomFloat() - 0.5) * 0.1 - s.frequency) * 0.3 * secs;
+    }
 
     const totalP = s.phaseA.activePower + s.phaseB.activePower + s.phaseC.activePower;
     const totalQ = s.phaseA.reactivePower + s.phaseB.reactivePower + s.phaseC.reactivePower;
@@ -271,18 +361,8 @@ export class EnergyAnalyzerSimulator implements ISimulator {
       case INPUT.PF_B + 1: return f(s.phaseB.powerFactor)[1];
       case INPUT.PF_C:   return f(s.phaseC.powerFactor)[0];
       case INPUT.PF_C + 1: return f(s.phaseC.powerFactor)[1];
-      case INPUT.PF_TOTAL: {
-        const totalActive = s.phaseA.activePower + s.phaseB.activePower + s.phaseC.activePower;
-        const totalApparent = s.phaseA.apparentPower + s.phaseB.apparentPower + s.phaseC.apparentPower;
-        const totalPf = totalApparent > 0.01 ? totalActive / totalApparent : 0;
-        return f(totalPf)[0];
-      }
-      case INPUT.PF_TOTAL + 1: {
-        const totalActive = s.phaseA.activePower + s.phaseB.activePower + s.phaseC.activePower;
-        const totalApparent = s.phaseA.apparentPower + s.phaseB.apparentPower + s.phaseC.apparentPower;
-        const totalPf = totalApparent > 0.01 ? totalActive / totalApparent : 0;
-        return f(totalPf)[1];
-      }
+      case INPUT.PF_TOTAL:     return f(this.totalPowerFactor())[0];
+      case INPUT.PF_TOTAL + 1: return f(this.totalPowerFactor())[1];
 
       case INPUT.FREQUENCY:     return f(s.frequency)[0];
       case INPUT.FREQUENCY + 1: return f(s.frequency)[1];

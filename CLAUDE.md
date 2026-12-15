@@ -27,6 +27,30 @@
 - **SPEC konumu:** SPEC doğrudan `docs/architecture/<MODUL>-MIMARISI.md` olarak açılır (Status `✏️ Specified`);
   plan konumu ve taşıma adımı Claude Code için uygulanmaz. Onay kapıları aynen geçerlidir.
 
+## Manevra / operasyon geliştirme kuralları (ZORUNLU)
+
+Kapsam: `configs/maneuvers/{site,container}/*.json` içindeki her manevra ve operasyon; ekleme, düzeltme ve silme dahil.
+
+- **Manevra/operasyon başına bir SPEC:** Her biri için ayrı doküman yazılır:
+  `docs/architecture/manevralar/<site|container>/<ad>-MIMARISI.md` (`<ad>` = JSON'daki `name`). Format
+  `docs/architecture/SPEC-SABLONU.md`'dir; **iş planı aynı dokümandaki T görev listesidir**. Birden çok manevra tek
+  SPEC'te toplanmaz; operasyon SPEC'i kullandığı manevraların SPEC'lerine link verir.
+- **Sıra (atlanmaz):**
+  1. İlgili SPEC'i aç; yoksa yaz. Tasarımı vendor dokümanlarıyla karşılaştır.
+  2. SPEC'i ve iş planını güncelle, `bun run spec:check <dosya>` çalıştır.
+  3. SPEC'i kenarda aç, değişenleri özetle ve **developer onayını bekle**.
+  4. Onaydan sonra önce ilgili e2e testini düzelt; yoksa sıfırdan yaz (`tests/e2e/{site,container}/`). Test, düzeltmeden
+     önce beklenen nedenle KIRMIZI olmalıdır.
+  5. Sonra manevrayı/operasyonu düzelt; e2e YEŞİL olmadan iş bitmiş sayılmaz.
+- **Vendor farkı → uyar ve sor:** Developer'ın manevra tasarımı ile vendor dokümanı (PE BCI, LGES BSC, Wattox, Envicool …)
+  arasında fark varsa kendi başına karar verme, sessizce birini seçme. Farkı (adım/register/değer, tasarım ne diyor, vendor
+  ne diyor + doküman ve sayfa, olası etkisi) developer'a bildir ve sor. Verilen karar SPEC'e K-x olarak yazılır.
+- **Uygulama sırasında tasarım değişirse** dur: önce SPEC'i güncelle, yeniden göster ve onay al.
+- **SPEC'i kenarda aç:** Bir manevra/operasyon SPEC'i her yazıldığında veya güncellendiğinde dosya yan panelde otomatik
+  açılır (`mcp__ccd_view__show_pane`, `pane: "file"`, `keep: true`). SPEC uzak sunucudaysa önce bu çalışma klasöründe aynı
+  yola kopyalanır. Araç yoksa veya panel açılamazsa dosyanın linki mesajda verilir ve açılamadığı söylenir.
+- **Klasör istisnası:** Bu işler için `configs/maneuvers/**` ve `tests/e2e/**` klasörlerine yazılabilir.
+
 ### Aşama → model eşlemesi (maliyet)
 
 OpenCode'daki "planı güçlü, kodu ucuz, review'u bir tık aşağı" düzeninin karşılığı:

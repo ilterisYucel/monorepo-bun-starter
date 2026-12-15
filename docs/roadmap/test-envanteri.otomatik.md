@@ -1,7 +1,7 @@
 # Test Envanteri (otomatik)
 
 > Üretim: `bun run test:inventory` — 2026-11-24
-> Tarandı: 243 test dosyası, 2099 test bloğu.
+> Tarandı: 252 test dosyası, 2189 test bloğu.
 
 <!-- OTOMATIK — bun run test:inventory ile üretilir; elle DÜZENLENMEZ -->
 
@@ -1181,6 +1181,28 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `packages\simulators\src\fss\fss-panel-link.test.ts` (6 test)
+
+1. (H₂ gaz rampası (FssSimulator#injectGasAlarm)) **"AK-4.3: enjeksiyon LEL'i anında sıçratmaz; alarm ve havalandırma henüz yok"**
+2. (H₂ gaz rampası (FssSimulator#injectGasAlarm)) **"AK-4.3: zaman ilerledikçe LEL monoton artar; ≥ 10 %LEL'de alarm ve havalandırma açılır"**
+3. (H₂ gaz rampası (FssSimulator#injectGasAlarm)) **"AK-4.3: LEL ~22 %LEL'de sabitlenir (21–23, son dakikada değişim ≤ 0,2)"**
+4. (H₂ gaz rampası (FssSimulator#injectGasAlarm)) **"AK-4.3 (kontrol): enjeksiyon kaldırılınca LEL 0'a döner, fan ve havalandırma kapanır"**
+5. (H₂ gaz rampası (FssSimulator#injectGasAlarm) > CP-IO FSS kuru kontakları (ControlPanelIoSimulator#setFssState)) **"AK-4.2: setFssState({ fire, firstStage }) → DI6 (Fire) ve DI7 (First stage) = 1"**
+6. (H₂ gaz rampası (FssSimulator#injectGasAlarm) > CP-IO FSS kuru kontakları (ControlPanelIoSimulator#setFssState)) **"AK-4.2 (kontrol): mevcut alanlar — fault/discharged/secondStage → DI3/DI4/DI5; System OK = !fault && !discharged"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages\simulators\src\fss\fss-sequence.test.ts` (6 test)
+
+1. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1: iki bölge alarmı → 1. aşama + 2. aşama; geri sayım 30 s'den başlar"**
+2. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1: 29 sim-saniyede henüz boşalma yok, geri sayım azalır"**
+3. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1: 30 sim-saniye geçince Discharged = 1 (boşalma), System OK düşer"**
+4. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1 (kenar): tek bölge alarmı → 1. aşama = 1, geri sayım başlar, 2. aşama = 0; süre dolunca yine boşalır"**
+5. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1 (kenar): manuel modda otomatik boşalma YOK (geri sayım durur)"**
+6. (FssSimulator sekansı (karakterizasyon)) **"AK-4.4: panel reset → bölgeler normal, boşalma temizlenir, System OK = 1, diğer kuru kontaklar 0"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `packages\simulators\src\fss\fss-simulator.test.ts` (8 test)
 
 1. (FssSimulator (UC-10)) **"AK-10.1: başlangıç sağlıklı panel"**
@@ -1298,6 +1320,42 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `packages\simulators\src\physical\conformance\calibration.test.ts` (13 test)
+
+1. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1: sağlıklı DC barada IMD 8192 direnci 2,6–3,5 MΩ içindedir (10 dk, 10 sn örnekleme)"**
+2. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1 (kontrol): normal bantta gürültü vardır (sabit değer değil)"**
+3. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1 (kontrol): arıza enjeksiyonunda direnç 150 kΩ altına düşer ve alarm basılır"**
+4. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1 (kontrol): uyarı/alarm eşikleri değişmez — 200 kΩ yalnız ön uyarı (225 kΩ / 150 kΩ)"**
+5. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1 (kontrol, K3): kolaylık yolu (bağımsız ImdSimulator) ~1 MΩ ± 50 kΩ davranışını korur"**
+6. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid)) **"AK-5.2: 1 sim-saatte ortalama 50 ± 0,02 Hz (her tohum için)"**
+7. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid)) **"AK-5.2: standart sapma 20–40 mHz (5 tohumun ortalaması — tek saatlik tahmin gürültüsünü bastırır)"**
+8. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid)) **"AK-5.2 (kontrol): override.hz önceliklidir — yürüyüş override değeri etrafında koşar"**
+9. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3 (kontrol, mevcut davranış): sim.hvac.coolingKw = 10,2 verilince her HVAC bu kapasiteyle kurulur"**
+10. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3 (kontrol): hvac alanı yoksa mevcut varsayılan 9 kW / 2 kW geçerli"**
+11. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3: sim.thermal.envelopeKwPerK = 0,46 → konteyner zarf UA'sı 460 W/K, 8 zona paylaştırılır"**
+12. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3: sim.thermal.solarKw = 1,84 → konteyner öğle güneş kazancı 1840 W (zonlara paylaştırılır)"**
+13. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3 (kontrol): thermal alanı yoksa zon UA = 28 W/K ve weather.solarW site varsayılanı (1500) kalır"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages\simulators\src\physical\conformance\charge-chain.test.ts` (13 test)
+
+1. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T1): S06 = −1725 → A26 = 2, A40 → −1725 ± 20 kW (rampa sonrası)"**
+2. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T1): SOC 50 %, 20 dk şarj → SOC artışı 85–100 %/h"**
+3. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T2): DC değerleri — 30061 ≈ P_DC/V (1150–1350 A), raf başına 140–170 A, 30059 OCV'nin 25–50 V üstünde"**
+4. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T3): şarj kesilince A40 → 0, 30061 → 0, 30059 ~2 dk içinde OCV'ye ± 5 V yaklaşır (RC gevşemesi)"**
+5. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T4): deşarj S06 = +1725 → A26 = 3, 30059 OCV'nin altında"**
+6. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T4): SOC 50 %, 20 dk deşarj → SOC azalış hızı 85–100 %/h"**
+7. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T5): farklı R0'lı raflarda akımlar ±%10 içinde dağılır"**
+8. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T5): raf SOC farkı zamanla açılır"**
+9. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T5): raf SOC farkı artışı < 2 puan/saat"**
+10. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T6): SOC 92 → 100 şarjda 30063 üst bölgede düşer; A23/A40 limiti izler; güç ani kesilmez"**
+11. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T7): Standby'da yazılan S06 uygulanmaz (A40 = 0), olay günlüğünde 'Start gerekir'"**
+12. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T8): 1 saat tam güç → IGBT maks. 45–65 °C"**
+13. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T8): 1 saat tam güç → A85 + A86 ≈ 1725 kWh ± %5"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `packages\simulators\src\physical\conformance\ems-read-path.test.ts` (4 test)
 
 1. **"${t}: config'teki tüm telemetri hatasız okunur"**
@@ -1317,6 +1375,18 @@
 6. (eşdeğerlik harness'i — sözleşme) **"boş sekans: satır yok, fark 0, rapor yalnız başlık"**
 7. (eşdeğerlik harness'i — sözleşme) **"sekans verisi sabittir (eşdeğerlik sözleşmesi — snapshot)"**
 8. (eşdeğerlik harness'i — sözleşme > BSC sekansı (AK-1.1 — iki yüzün kayıtları üretilir)) **"sekans iki tarafta da koşar, satırlar üretilir"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages\simulators\src\physical\conformance\protection-chain.test.ts` (7 test)
+
+1. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.2 (T9): CB açılınca pipe dc.energized = false, 30061 → 0, PCS arıza/Standby"**
+2. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.2 (T12): HVAC 0x0202 = 2 (kapat) + tam güç 30 dk → zon ve raf sıcaklığı sürekli yükselir, 0x1000 = 1"**
+3. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.2 (T12): kapatılan HVAC'ta kompresör yeniden açılmada ≥ 180 s kilitten sonra devreye girer"**
+4. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.2 (T13): 40000 yazılmazsa 10 s'de 30043 b0 alarmı, 20 s'de limitler 0 ve kontaktörler açık"**
+5. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"FR-6.1 (T10): 1 saat 1CP şarj/deşarj, HVAC'lar açık (soğutma seti 23 °C) → raf maks. ≤ 30 °C, kompresör devrede, zon 21–26 °C"**
+6. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"FR-6.1 (T11): 1CP çevrim, HVAC kapalı, 25 °C → raf içi sapma ort. 3–4,5 °C / tepe ≤ 6,5 °C, ort. raf sıcaklığı 28–33 °C"**
+7. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.3 (T17): iki dallı sitede H04 açılınca yalnız o dalın PCS'leri grid.present = false"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -1350,6 +1420,26 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `packages\simulators\src\physical\site\aux-load-port.test.ts` (15 test)
+
+1. (AuxLoadPort (birim)) **"AK-1.1: AUX toplamı bileşen toplamına ± %5 eşittir"**
+2. (AuxLoadPort (birim)) **"AK-1.2: PM5340'a yazılan ölçümler formülle tutarlı (P = toplam, Q = 0,32·P, V = 400 − 0,02·P, I = S/(√3·V))"**
+3. (AuxLoadPort (birim)) **"AK-1.2: sinyal yoksa PM5340'a dokunulmaz (mock davranışı korunur)"**
+4. (AuxLoadPort (birim)) **"AK-1.3: AUX enerjisizken PM5340 ölçümleri 0'a çekilir"**
+5. (AuxLoadPort (birim)) **"AK-1.4: aydınlatma (0,15 kW) toplamı tam 0,15 kW artırır"**
+6. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements)) **"AK-1.2: enjekte ölçümler kayıtlara aynen yansır (3059/3067/3075/3083/3009/3025/3035/3109)"**
+7. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements)) **"AK-1.2: enjekte ölçümler tick ile ezilmez ve ihracat enerjisi (2699) entegre edilir"**
+8. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements)) **"AK-1.2: enjeksiyon yapılmamış cihaz mock davranışında kalır (sinyal yok → mevcut değer)"**
+9. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.1: 8 HVAC soğutmada + PCS tam güçte AUX toplamı bileşen toplamına ± %5 eşittir"**
+10. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.2: aux sinyalleri yayındayken PM5340 3059 AUX toplamına ± %5 eşittir"**
+11. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.2 (kenar): PM5340 tanımsız konteynerde port atlanır — hata yok, AUX toplamı yine yayınlanır"**
+12. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.3: AUX enerjisiz → aux.C1.energized = false, PM5340 3059/3067/3075/3009/3025/3035 = 0"**
+13. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.3: AUX enerjisiz → tüm HVAC'lar 0x1000 = 3 (Fault); HVAC yükü 0, kontrol yükü sürer"**
+14. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.4: CP-IO DI0 (batarya kapısı) açıkken aydınlatma 0,15 kW eklenir, kapalıyken 0"**
+15. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.1 (kenar): online raf yokken raf fanı yükü × 0,05 (boşta online raflara göre)"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `packages\simulators\src\physical\site\aux-ports.test.ts` (5 test)
 
 1. (DcMeterPort) **"yayınlanan DC sinyallerini ölçüm olarak yazar"**
@@ -1365,6 +1455,18 @@
 1. (demo-v2.site.json — v2 cihaz kümesi ve port şeması) **"AK-3.1: iki konteyner × 20 cihaz + 4 PCS + 2 OG istasyonu üretir"**
 2. (demo-v2.site.json — v2 cihaz kümesi ve port şeması) **"AK-3.1: portlar Sim-Lab şemasıyla birebir (2000x/2010x/3000x/3020x)"**
 3. (demo-v2.site.json — v2 cihaz kümesi ve port şeması) **"AK-3.1: PCS ↔ BSC eşleşmesi ve fider üyeliği doğru"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages\simulators\src\physical\site\fss-panel-port.test.ts` (7 test)
+
+1. (FssPanelPort (birim)) **"AK-4.2: iki bölge alarmı sinyali → DI7 (First stage) = 1, DI5 (2nd stage) = 1, DI6 (Fire) = 1; DI4 = 0, DI2 = 1"**
+2. (FssPanelPort (birim)) **"AK-4.2: boşalma sinyali → DI4 (Discharged) = 1 ve DI2 (System OK) = 0"**
+3. (FssPanelPort (birim)) **"AK-4.4: sinyaller sağlıklıya dönünce DI2 = 1, diğer kuru kontaklar 0 (önceki yangın durumu silinir)"**
+4. (FssPanelPort (birim)) **"AK-4.2 (kontrol): sinyal yoksa CP-IO'ya dokunulmaz (sağlıklı başlangıç korunur)"**
+5. (FssPanelPort (birim) > Plant: FSS → FssPanelPort → CP-IO DI2–DI7 (entegrasyon)) **"AK-4.2: iki bölge alarmı → CP-IO DI7 = 1 ve DI5 = 1; 30 s sonra DI4 = 1"**
+6. (FssPanelPort (birim) > Plant: FSS → FssPanelPort → CP-IO DI2–DI7 (entegrasyon)) **"AK-4.2 (kenar): tek bölge alarmı → DI7 (First stage) = 1, DI6 (Fire) = 1, DI5 (2nd stage) = 0"**
+7. (FssPanelPort (birim) > Plant: FSS → FssPanelPort → CP-IO DI2–DI7 (entegrasyon)) **"AK-4.4: yangın sekansı sürerken panel reset → bölgeler normal, DI2 = 1, diğer DI'ler 0"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -1395,6 +1497,39 @@
 23. (Saha üretimi (site spec → cihazlar) > Seçici > BSC Rev AF + SW Manual RevAH > PCS ⇄ BSC enerji dengesi > MC90 klima > Register üstyazımı / toplu / seri > Dal / konteyner sinyalleri (pipe — SPEC SIMULATOR-PIPE UC-3) > Solver seçimi (pipe — SPEC SIMULATOR-PIPE UC-4)) **"AK-4.1: bilinmeyen solver tipi açılışta fail-fast eder"**
 24. (Saha üretimi (site spec → cihazlar) > Seçici > BSC Rev AF + SW Manual RevAH > PCS ⇄ BSC enerji dengesi > MC90 klima > Register üstyazımı / toplu / seri > Dal / konteyner sinyalleri (pipe — SPEC SIMULATOR-PIPE UC-3) > Solver seçimi (pipe — SPEC SIMULATOR-PIPE UC-4)) **"AK-4.1: varsayılan grid-chain kayıtlı; dal sinyalini istasyon kimliğiyle yayınlar"**
 25. (Saha üretimi (site spec → cihazlar) > Seçici > BSC Rev AF + SW Manual RevAH > PCS ⇄ BSC enerji dengesi > MC90 klima > Register üstyazımı / toplu / seri > Dal / konteyner sinyalleri (pipe — SPEC SIMULATOR-PIPE UC-3) > Solver seçimi (pipe — SPEC SIMULATOR-PIPE UC-4)) **"AK-4.2: solver uçları — dc bara gerilimi ve zon sıcaklığı pipe'a yayınlanır"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages\simulators\src\physical\site\station-aux-port.test.ts` (8 test)
+
+1. (StationAuxPort (birim)) **"AK-3.1: 9 konteyner AUX yükü → P = Σ AUX + 2,4 kW ± %2; Q = 0,32·P"**
+2. (StationAuxPort (birim)) **"AK-3.1 (kenar): konteyner AUX sinyali yoksa o konteyner 0 sayılır"**
+3. (StationAuxPort (birim)) **"AK-3.3: giriş hücresi açıkken P, Q, V, I = 0"**
+4. (StationAuxPort (birim)) **"AK-3.1 (kontrol): hiç sinyal yoksa analizöre dokunulmaz"**
+5. (StationAuxPort (birim) > Site JSON → istasyon AUX cihazı (expandSite)) **"AK-3.2: istasyon AUX açıkken cihaz listede SIM-ONLY etiketiyle yer alır"**
+6. (StationAuxPort (birim) > Site JSON → istasyon AUX cihazı (expandSite)) **"AK-3.2: istasyon AUX kapalı/verilmemişken cihaz yoktur ve mevcut site aynen kalır"**
+7. (StationAuxPort (birim) > Site JSON → istasyon AUX cihazı (expandSite) > Plant → StationAuxPort → istasyon AUX analizörü (entegrasyon)) **"AK-3.1: 9 konteyner AUX yükünde istasyon analizörü P = Σ AUX + 2,4 kW ± %2"**
+8. (StationAuxPort (birim) > Site JSON → istasyon AUX cihazı (expandSite) > Plant → StationAuxPort → istasyon AUX analizörü (entegrasyon)) **"AK-3.3: giriş H01 açıkken istasyon analizöründe P, Q, V, I = 0"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages\simulators\src\physical\site\station-meter-port.test.ts` (15 test)
+
+1. (StationMeterPort (birim)) **"AK-2.1: 2 PCS × −1725 kW, AUX ≈ 30 kW → P_H03 = −3450/0,985/1000 − 0,030 MW ± %1"**
+2. (StationMeterPort (birim)) **"AK-2.1: Q, kV, I, PF ve H01 akımı SPEC formülleriyle tutarlı; fider = Σ fider PCS × 0,992"**
+3. (StationMeterPort (birim)) **"AK-2.1 (kenar): tüm PCS sıfır güç → P = −(ΣAUX + 2,4 kW), Q kablo şarjıyla hesaplanır, PF 0'a bölünmez"**
+4. (StationMeterPort (birim)) **"AK-2.2: P < 0 iken 1 sim-saatte ithalat sayacı artar, ihracat sayacı sabit kalır"**
+5. (StationMeterPort (birim)) **"AK-2.2: P > 0 (deşarj) iken ihracat sayacı artar, ithalat sayacı sabit kalır"**
+6. (StationMeterPort (birim)) **"AK-2.3: H04 açık (dal A enerjisiz) → H04 gücü/akımı 0, H05 etkilenmez"**
+7. (StationMeterPort (birim)) **"AK-2.3 (kenar): giriş H01 açık → tüm ölçümler 0 (kV dahil)"**
+8. (StationMeterPort (birim)) **"AK-2.1 (kontrol): hiç sinyal yoksa OG köşke dokunulmaz (bağımsız ünite)"**
+9. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4: yeni OG ölçüm noktalarının zorunlu kümesi tanımlı ve HEPSİ SIM-ONLY etiketli"**
+10. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4: SIM-ONLY adresler benzersizdir ve mevcut kesici/topraklama/kV/Hz register'larıyla çakışmaz"**
+11. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4 (kontrol): mevcut OG köşk register haritası değişmez (IR0–IR6 konum, IR7 kV×10, IR8 Hz×100)"**
+12. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4: setMeasurements → measurements() aynen döner ve SIM-ONLY register'lara kodlanır (ölçek hassasiyetinde)"**
+13. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4 (kontrol): ölçüm enjeksiyonu kesici/topraklama/kV/Hz register'larını değiştirmez"**
+14. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator) > Plant → StationMeterPort → DEMO-MV-1 (entegrasyon)) **"AK-2.1: 1 konteyner, 2 PCS × tam şarj → H03 P PCS toplamı, 0,985 kaybı ve AUX'tan hesaplanır (± %1)"**
+15. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator) > Plant → StationMeterPort → DEMO-MV-1 (entegrasyon)) **"AK-2.3: iki dallı sitede H04 açılınca H04 gücü/akımı 0, H05 etkilenmez"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 

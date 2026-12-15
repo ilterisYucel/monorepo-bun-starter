@@ -31,6 +31,10 @@ export interface FssStateInput {
   fault?: boolean;
   discharged?: boolean;
   secondStage?: boolean;
+  /** DI6 — yangın (herhangi bölge). SPEC SİMÜLATÖR SAHA KATMANI UC-4 (FR-4.2). */
+  fire?: boolean;
+  /** DI7 — 1. aşama (geri sayım başladı). */
+  firstStage?: boolean;
 }
 
 /**
@@ -110,6 +114,8 @@ export class ControlPanelIoSimulator implements ISimulator {
     if (input.fault !== undefined) this.state.fssFault = input.fault;
     if (input.discharged !== undefined) this.state.fssDischarged = input.discharged;
     if (input.secondStage !== undefined) this.state.fss2ndStage = input.secondStage;
+    if (input.fire !== undefined) this.state.fire = input.fire;
+    if (input.firstStage !== undefined) this.state.firstStage = input.firstStage;
   }
 
   /**
