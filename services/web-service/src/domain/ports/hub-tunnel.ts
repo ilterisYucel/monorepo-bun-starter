@@ -35,6 +35,8 @@ export interface HubAccessRequest {
   readonly method?: string;
   readonly headers?: Record<string, string>;
   readonly body?: string | null;
+  /** Çağıranın iptal sinyali — yoksa client kendi zaman aşımını uygular. */
+  readonly signal?: AbortSignal;
 }
 
 export interface IHubTunnelPort {

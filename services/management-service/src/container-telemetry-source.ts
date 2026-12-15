@@ -35,8 +35,10 @@ export class ContainerTelemetrySource {
   async refresh(): Promise<void> {
     if (this.token === undefined || this.token.length === 0) return; // fail-closed
     try {
+      // Zaman aşımı: yavaş bir hub erişimi çevrimi kilitlemesin (derived tazelenir).
       const res = await this.fetchImpl(this.url, {
         headers: { "x-internal-token": this.token },
+        signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) return;
       const body = (await res.json()) as ContainerTelemetryResponse;

@@ -59,6 +59,17 @@ export interface HostDerivedStore {
   get(stationKey: string): Promise<DerivedPayload | undefined>;
 }
 
+/** Piyasa serisi noktası (EPİAŞ PTF/SMF — `external_series`). */
+export interface MarketSeriesPoint {
+  timestamp: string;
+  value: number;
+}
+
+/** Sorgu — piyasa serisi okuyucu (site tier; EPİAŞ gün öncesi PTF vb.). */
+export interface MarketSeriesReader {
+  series(name: "ptf" | "gip_wap" | "smf", from: Date, to: Date): Promise<MarketSeriesPoint[]>;
+}
+
 /** Runtime'ın extension'lara açtığı yüzey. */
 export interface ManagementHost {
   readonly tier: ManagementTier;
@@ -69,6 +80,8 @@ export interface ManagementHost {
   readonly derived: HostDerivedStore;
   /** Saha parametreleri (site_params deposu — değişmez görünüm). */
   readonly params: Readonly<Record<string, unknown>>;
+  /** Piyasa serileri (EPİAŞ — arbitraj motoru); yoksa boş dizi döner. */
+  readonly market: MarketSeriesReader;
   readonly logger: {
     info(message: string, context?: Record<string, unknown>): void;
     warn(message: string, context?: Record<string, unknown>): void;

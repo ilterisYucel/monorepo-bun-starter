@@ -79,6 +79,9 @@ export const LOG_EVENT_CODES = [
   "site_params_updated",
   // telemetri
   "telemetry_write_failed",
+  // kuyruk (KUYRUK-GUVENILIRLIK — backpressure + Redis OOM)
+  "queue_backpressure",
+  "queue_oom",
   // istek sınırı (web-service setErrorHandler)
   "request_rejected",
   "request_failed",

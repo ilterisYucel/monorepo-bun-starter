@@ -57,6 +57,11 @@ export interface AlarmRoutesDeps {
   logger: TamperLogger;
   /** Sorgu — tüm aktif alarmlar temizlendiğinde kurtarma (site tier; yoksa atlanır). */
   onAllClearRecovery?: () => void | Promise<void>;
+  /**
+   * Sorgu — container alarm aynası (site tier; yoksa boş). Composite kimlikle
+   * (`container-<n>:<deviceId>`) döner; site tablosuyla birleştirilir.
+   */
+  containerAlarms?: () => DeviceAlarmState[];
 }
 
 export async function alarmRoutes(
@@ -80,7 +85,13 @@ export async function alarmRoutes(
       ),
     ]);
     return reply.send({
-      alarms: [...activeRows.map(toState), ...endedRows.map(toState)],
+      alarms: [
+        ...activeRows.map(toState),
+        ...endedRows.map(toState),
+        // Site tier: konteyner alarm aynası (composite kimlik) — grup filtresi
+        // `alarmsForStation` `container-<n>:` önekini üniteye eşler.
+        ...(deps.containerAlarms?.() ?? []),
+      ],
     });
   });
 

@@ -19,9 +19,24 @@ describe("buildMarketDay — EPİAŞ seri seti (K9)", () => {
     expect(day.hours[0].ptf).toBe(4500);
   });
 
-  it("eksik seri veya eksik saat → null (sentetik sete düşer)", () => {
-    expect(buildMarketDay({ ptf: hours(), gip_wap: hours() }, 4500)).toBeNull();
-    const partial = new Map([...Array(23).keys()].map((h) => [h, h]));
-    expect(buildMarketDay({ ptf: partial, gip_wap: hours(), smf: hours() }, 4500)).toBeNull();
+  it("yalnız PTF varsa gün üretilir; SMF/GİP eksik saatleri null kalır", () => {
+    const day = buildMarketDay({ ptf: hours() }, 4500);
+    expect(day).not.toBeNull();
+    expect(day.synthetic).toBe(false);
+    expect(day.hours[3].ptf).toBe(103);
+    expect(day.hours[3].gip).toBeNull();
+    expect(day.hours[3].smf).toBeNull();
+  });
+
+  it("kısmi SMF: yalnız yayınlanmış saatler dolu, sonrası null", () => {
+    const smf = new Map([...Array(12).keys()].map((h) => [h, 300 + h]));
+    const day = buildMarketDay({ ptf: hours(), gip_wap: hours(), smf }, 4500);
+    expect(day.hours[11].smf).toBe(311);
+    expect(day.hours[12].smf).toBeNull();
+  });
+
+  it("PTF'de hiç nokta yoksa null (sentetik sete düşer)", () => {
+    expect(buildMarketDay({ ptf: new Map(), gip_wap: hours(), smf: hours() }, 4500)).toBeNull();
+    expect(buildMarketDay({ gip_wap: hours(), smf: hours() }, 4500)).toBeNull();
   });
 });

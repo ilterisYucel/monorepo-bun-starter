@@ -76,6 +76,25 @@ export const QUEUE_NAMES: Record<JobType, string> = {
   FETCH_EXTERNAL: "queue_fetch_external",
 };
 
+/**
+ * Bekleyen iş limitleri (backpressure) — KUYRUK-GUVENILIRLIK SPEC K2.
+ * Yalnız liste dışı OLMAYAN tipler limitlenir; kontrol tipleri (COMMAND_DEVICE,
+ * MANAGEMENT) ASLA düşürülmez. WRITE_TELEMETRY latest-wins: tüketici yavaşken
+ * bekleyen iş birikmesin (her iş büyük gövde taşır → Redis OOM deadlock).
+ */
+export const QUEUE_PENDING_LIMITS: Partial<Record<JobType, number>> = {
+  WRITE_TELEMETRY: 200,
+};
+
+/** Kuyruk olayı — backpressure (düşürülen iş) veya OOM (Redis yazamadı). */
+export interface QueueEvent {
+  readonly kind: "backpressure" | "oom";
+  readonly type: JobType;
+  readonly pending?: number;
+  readonly limit?: number;
+  readonly error?: string;
+}
+
 /** Bilinen JobType listesi — retry haritasının anahtarlarından türetilir (tek kaynak). */
 const JOB_TYPES: ReadonlySet<JobType> = new Set(Object.keys(JOB_RETRY_OPTIONS) as JobType[]);
 
@@ -96,6 +115,17 @@ export interface PlatformMessageQueueConfig {
    * (kısmi birleştirme YAPILMAZ).
    */
   retryOptions?: Partial<Record<JobType, JobsOptions>>;
+  /**
+   * JobType başına bekleyen iş limiti override'ları (backpressure).
+   * Verilen değer varsayılanı değiştirir; 0/negatif = o tip için kapalı.
+   */
+  pendingLimits?: Partial<Record<JobType, number>>;
+  /** Kuyruk olayları (backpressure/OOM) — logger platform katmanına sızmaz (K4). */
+  onQueueEvent?: (event: QueueEvent) => void;
+  /** Aynı tip+olay için olay bildirimi cooldown'ı (ms); varsayılan 30 000. */
+  notifyCooldownMs?: number;
+  /** Test enjeksiyonu — zaman kaynağı. */
+  now?: () => number;
 }
 
 /**
@@ -121,6 +151,11 @@ export class PlatformMessageQueue implements IMessageQueue {
   private readonly opened: Map<JobType, BullMQQueue> = new Map();
   private readonly queueNames: Record<JobType, string>;
   private readonly retryOptions: Record<JobType, JobsOptions>;
+  private readonly pendingLimits: Partial<Record<JobType, number>>;
+  private readonly onQueueEvent?: (event: QueueEvent) => void;
+  private readonly notifyCooldownMs: number;
+  private readonly now: () => number;
+  private readonly lastNotifiedAt = new Map<string, number>();
 
   constructor(
     connection: RedisConnection,
@@ -132,6 +167,13 @@ export class PlatformMessageQueue implements IMessageQueue {
       JOB_RETRY_OPTIONS,
       config.retryOptions,
     );
+    this.pendingLimits = {
+      ...QUEUE_PENDING_LIMITS,
+      ...(config.pendingLimits ?? {}),
+    };
+    this.onQueueEvent = config.onQueueEvent;
+    this.notifyCooldownMs = Math.max(0, config.notifyCooldownMs ?? 30_000);
+    this.now = config.now ?? (() => Date.now());
   }
 
   /**
@@ -167,16 +209,73 @@ export class PlatformMessageQueue implements IMessageQueue {
   /**
    * Kuyruğa tek job ekler.
    *
+   * Backpressure (KUYRUK-GUVENILIRLIK K2): tipin bekleyen-iş limiti tanımlıysa
+   * (`QUEUE_PENDING_LIMITS` / config) `prioritized+waiting+delayed` sayılır;
+   * limit aşıldıysa iş EKLENMEDEN düşürülür ve `backpressure` olayı bildirilir
+   * (latest-wins telemetri; kontrol tipleri limit dışıdır). Redis OOM hatası
+   * (`OOM command not allowed`) yutulur ve `oom` olayı bildirilir (K3).
+   *
    * @param job - Eklenecek job (DeviceJob)
    * @param opts - Opsiyonel gecikme (ms) — delay ile gelecekte çalışır
    */
   async addJob(job: DeviceJob, opts?: { delay?: number }): Promise<void> {
     const queue = await this.queueFor(job.type);
-    await queue.add(job.type, job, {
-      jobId: job.jobId,
-      priority: job.priority ?? 10,
-      ...(opts?.delay ? { delay: opts.delay } : undefined),
-    });
+    const limit = this.pendingLimits[job.type];
+    if (limit !== undefined && limit > 0) {
+      try {
+        const counts = await queue.jobCounts();
+        if (counts !== undefined) {
+          const pending =
+            (counts.prioritized ?? 0) +
+            (counts.waiting ?? 0) +
+            (counts.delayed ?? 0);
+          if (pending >= limit) {
+            this.notify({
+              kind: "backpressure",
+              type: job.type,
+              pending,
+              limit,
+            });
+            return;
+          }
+        }
+      } catch {
+        // sayım okunamazsa kademeli: eklemeyi dene
+      }
+    }
+    try {
+      await queue.add(job.type, job, {
+        jobId: job.jobId,
+        priority: job.priority ?? 10,
+        ...(opts?.delay ? { delay: opts.delay } : undefined),
+      });
+    } catch (error) {
+      if (isOomError(error)) {
+        this.notify({
+          kind: "oom",
+          type: job.type,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+      throw error;
+    }
+  }
+
+  /** Olay bildirimi — tip+olay başına cooldown (K4). */
+  private notify(event: QueueEvent): void {
+    const callback = this.onQueueEvent;
+    if (!callback) return;
+    const key = `${event.kind}:${event.type}`;
+    const now = this.now();
+    const last = this.lastNotifiedAt.get(key);
+    if (last !== undefined && now - last < this.notifyCooldownMs) return;
+    this.lastNotifiedAt.set(key, now);
+    try {
+      callback(event);
+    } catch {
+      // callback hatası kuyruk akışını etkilemez
+    }
   }
 
   /**
@@ -330,4 +429,10 @@ export class PlatformMessageQueue implements IMessageQueue {
   async close(): Promise<void> {
     await this.adapter.close();
   }
+}
+
+/** Redis OOM hatası tanıma — `OOM command not allowed when used memory > 'maxmemory'`. */
+function isOomError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return message.toLowerCase().includes("oom command not allowed");
 }

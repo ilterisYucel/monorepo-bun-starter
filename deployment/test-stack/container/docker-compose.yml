@@ -60,7 +60,7 @@ services:
     container_name: ${TIER}-redis
     command: >
       redis-server
-      --maxmemory 256mb
+      --maxmemory ${REDIS_MAXMEMORY:-512mb}
       --maxmemory-policy noeviction
       --save ""
       --appendonly no
@@ -239,7 +239,7 @@ services:
   # Hub erişiminde `container_session` cookie'si agent'ın HUB_SECRET'ı ile imzalanır;
   # web-service aynı secret (=JWT_SECRET) ile stateless doğrular.
   container-agent:
-    image: ${AGENT_IMAGE:-ilterisyucel/zero-trust-application-channel-agent:1.2.1}
+    image: ${AGENT_IMAGE:-ilterisyucel/zero-trust-application-channel-agent:1.2.2}
     container_name: ${TIER}-agent
     environment:
       HUB_URL: http://hub-servis:5003

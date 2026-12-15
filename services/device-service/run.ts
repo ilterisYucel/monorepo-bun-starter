@@ -88,7 +88,6 @@ async function main() {
     password: config.get<string | undefined>("redis.password"),
     db: config.get<number | undefined>("redis.db"),
   });
-  const mq = new PlatformMessageQueue(redis);
 
   // PostgreSQL — alarm durum tablosu (DeviceService içi) + timescale log sink (B1).
   const postgres = new PostgresAdapter({
@@ -102,6 +101,29 @@ async function main() {
   await postgres.connect();
 
   const logger = await buildLogger(config, postgres);
+
+  // Kuyruk geri basıncı (KUYRUK-GUVENILIRLIK): WRITE_TELEMETRY bekleyen-iş limiti
+  // env'den; olaylar imzalı log'a (best-effort) yazılır.
+  const writeMaxPending = Number(process.env.QUEUE_WRITE_TELEMETRY_MAX_PENDING);
+  const mq = new PlatformMessageQueue(redis, {
+    ...(Number.isFinite(writeMaxPending) && writeMaxPending > 0
+      ? { pendingLimits: { WRITE_TELEMETRY: Math.trunc(writeMaxPending) } }
+      : {}),
+    onQueueEvent: (event) => {
+      const isOom = event.kind === "oom";
+      void logger
+        .log({
+          level: isOom ? "error" : "warn",
+          category: "app",
+          eventCode: isOom ? "queue_oom" : "queue_backpressure",
+          message: isOom
+            ? "Kuyruk Redis OOM — is eklenemedi"
+            : "Kuyruk backpressure — is dusuruldu",
+          context: { ...event },
+        })
+        .catch(() => undefined);
+    },
+  });
 
   // Telemetri tag'leri `service.json#tags`'ten gelir (env'den DEĞİL).
   const runtime = await buildDeviceRuntime(configDir, mq, logger, opsLogger);

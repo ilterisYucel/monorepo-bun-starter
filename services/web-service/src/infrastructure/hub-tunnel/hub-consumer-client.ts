@@ -64,12 +64,13 @@ export class HubConsumerClient implements IHubTunnelPort {
   async access(request: HubAccessRequest): Promise<Response> {
     const path = request.path.startsWith("/") ? request.path : `/${request.path}`;
     const url = `${this.baseUrl}/peers/${encodeURIComponent(request.peerId)}/services/${encodeURIComponent(request.serviceId)}${path}`;
-    // Kaybolan yanıt stream slotunu süresiz tutmasın: süre dolunca iptal et.
+    // Kaybolan yanıt stream slotunu süresiz tutmasın: çağıranın sinyali varsa onu,
+    // yoksa kendi zaman aşımını uygula (iptal, hub tarafındaki stream'i serbest bırakır).
     return this.fetchImpl(url, {
       method: request.method ?? "GET",
       headers: this.headers(request.headers),
       body: request.body,
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: request.signal ?? AbortSignal.timeout(this.timeoutMs),
     });
   }
 

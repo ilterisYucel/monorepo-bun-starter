@@ -37,6 +37,8 @@
       "setpointMW": 0,
       "deadbandMW": 0.1,
       "maxStepMW": 0.5
-    }
+    },
+    "tempMinC": 19,
+    "tempMaxC": 28
   }
 }

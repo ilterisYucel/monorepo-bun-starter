@@ -1,0 +1,10 @@
+{
+  "id": "e2e-baseline",
+  "name": "e2e baseline",
+  "speed": 1,
+  "baseline": {
+    "soc": 55,
+    "tempC": 22
+  },
+  "steps": []
+}

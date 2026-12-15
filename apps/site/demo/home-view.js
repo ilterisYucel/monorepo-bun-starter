@@ -3,7 +3,7 @@
  * live hover card (power, SOC, SOH, available energy), project card, PTF card, compact "new project".
  */
 import { GEO, project } from '../src/geo-europe.js';
-import { MARKET, getMarketDay, arbitragePlan } from '../src/market.js';
+import { MARKET, getMarketDay, arbitragePlan, hourOf } from '../src/market.js';
 import { PROJECTS, SOURCE_TYPES } from '../src/projects.js';
 import { icon } from '../src/icons.js';
 
@@ -141,7 +141,7 @@ export function createHomeView({ $, plants, market, open }) {
     const dayIdx = Math.floor(t / 86400), day = getMarketDay(dayIdx);
     const rows = all.map(ps => {
       let e = 0, eOut = 0, eIn = 0, val = 0, srcE = 0;
-      ps.hist.forEach((x, i) => { if (!i || Math.floor(x.t / 86400) !== dayIdx) return; const dt = (x.t - ps.hist[i - 1].t) / 3600, pr = day.hours[Math.floor((x.t % 86400) / 3600)].ptf; e += x.poi * dt; val += x.poi * dt * pr; if (x.poi > 0) eOut += x.poi * dt; else eIn -= x.poi * dt; srcE += (x.src ?? 0) * dt; });
+      ps.hist.forEach((x, i) => { if (!i || Math.floor(x.t / 86400) !== dayIdx) return; const dt = (x.t - ps.hist[i - 1].t) / 3600, pr = day.hours[hourOf(x.t)].ptf ?? 0; e += x.poi * dt; val += x.poi * dt * pr; if (x.poi > 0) eOut += x.poi * dt; else eIn -= x.poi * dt; srcE += (x.src ?? 0) * dt; });
       const plan = arbitragePlan(day, { n: 2, energyMWh: ps.groups * 3.568 * 0.9, powerMW: Math.min(ps.connMW, ps.layout.bessMW) });
       return { ps, e, eOut, eIn, val, srcE, plan };
     });

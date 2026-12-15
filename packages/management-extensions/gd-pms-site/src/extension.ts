@@ -50,6 +50,12 @@ export interface ProgramParams {
   /** Full sonrası dinlenme süresi (referans: restOn + restH saat). */
   restOn?: boolean;
   restH?: number;
+  /**
+   * Zaman/enerji sınırı — program bitiş zamanı (epoch sn). Süre dolunca
+   * programa alınan kalan üniteler FL-03 Idle'a alınır ve program kapanır.
+   * SOC hedefi ayrıca erken durdurabilir (iki sınırdan önce gelen geçerlidir).
+   */
+  stopAt?: number;
   /** BESS# (konteyner) numaraları — denetim birimi. */
   units: number[];
 }
@@ -138,6 +144,9 @@ export function readProgramParams(raw: Record<string, unknown>): ProgramParams |
     ...(raw.programFull === "max" || raw.programFull === "min" ? { full: raw.programFull } : {}),
     ...(typeof raw.programRestOn === "boolean" ? { restOn: raw.programRestOn } : {}),
     ...(typeof raw.programRestH === "number" ? { restH: raw.programRestH } : {}),
+    ...(typeof raw.programStopAt === "number" && Number.isFinite(raw.programStopAt) && raw.programStopAt > 0
+      ? { stopAt: raw.programStopAt }
+      : {}),
   };
 }
 
@@ -160,6 +169,12 @@ export function unitScope(unit: number, station: StationConfig | undefined): Pro
  * her bank hedefe ulaşınca (chg ≥ target−0.005 / dis ≤ target+0.005)
  * o BESS# başarılıdır; tüm kapsam bitince program tamamlanır.
  */
+/** Program tamamlama toleransları — FL02-PROGRAM-TAMAMLAMA SPEC K3. */
+const PROGRAM_EXACT_EPSILON = 0.005; // SOC % — register kuantumu (0.01) yarısı
+const PROGRAM_LIMIT_BAND = 0.5; // SOC % — limit etkin-kapalıyken rebound/filtre payı
+/** BSC başına bunun altındaki limit "etkin sıfır" sayılır (canlı 30065 ≈ 0.491 kW). */
+const PROGRAM_LIMIT_CLOSED_KW_PER_BSC = 1;
+
 export function evaluateProgram(
   program: ProgramParams,
   runtime: ProgramRuntime,
@@ -170,16 +185,35 @@ export function evaluateProgram(
     const row = rowsOf(deviceId).find((candidate) => candidate.name === "BSC SOC");
     return typeof row?.value === "number" && Number.isFinite(row.value) ? row.value : undefined;
   };
+  /** Birimin BSC'lerindeki limit toplamı (30063/30065) — satır yoksa undefined. */
+  const limitOf = (scope: ProgramUnitScope, name: string): number | undefined => {
+    const values = scope.bsc
+      .map((deviceId) => number(rowsOf(deviceId), name))
+      .filter((value): value is number => value !== undefined);
+    return values.length > 0 ? values.reduce((a, b) => a + b, 0) : undefined;
+  };
   const reachedOf = (scope: ProgramUnitScope): { soc?: number; reached: boolean } => {
     const socs = scope.bsc
       .map(socOf)
       .filter((value): value is number => value !== undefined);
     const soc = socs.length > 0 ? socs.reduce((a, b) => a + b, 0) / socs.length : undefined;
-    const reached =
+    // K1/K2: doğrudan hedefe ulaşma VEYA (limit kapalı ∧ hedefe Δ içinde).
+    // Deşarjda son ulaşan banka en yüksek SOC'ludur (max), şarjda en düşük (min).
+    const exact =
       socs.length > 0 &&
       (program.dir === "chg"
-        ? Math.min(...socs) >= program.targetSoc - 0.005
-        : Math.max(...socs) <= program.targetSoc + 0.005);
+        ? Math.min(...socs) >= program.targetSoc - PROGRAM_EXACT_EPSILON
+        : Math.max(...socs) <= program.targetSoc + PROGRAM_EXACT_EPSILON);
+    const limitSum = limitOf(scope, program.dir === "chg" ? "Charge Power Limit" : "Discharge Power Limit");
+    const limitClosed =
+      limitSum !== undefined && limitSum <= PROGRAM_LIMIT_CLOSED_KW_PER_BSC * scope.bsc.length;
+    const bandByLimit =
+      limitClosed &&
+      socs.length > 0 &&
+      (program.dir === "chg"
+        ? Math.min(...socs) >= program.targetSoc - PROGRAM_LIMIT_BAND
+        : Math.max(...socs) <= program.targetSoc + PROGRAM_LIMIT_BAND);
+    const reached = exact || bandByLimit;
     return { ...(soc !== undefined ? { soc } : {}), reached };
   };
   const evaluated = scopes.map((scope) => ({ scope, ...reachedOf(scope) }));
@@ -250,6 +284,232 @@ function readPoiParams(raw: unknown): PoiControlParams {
     deadbandMW,
     maxStepMW,
   };
+}
+
+// ─── Plant controller (arbitraj / tepe kesme) — v1 ─────────────────────────
+// Kurallar site_params düz anahtarlarıdır (config kodlaşmaz):
+//   plantMode: manual|arb|peak, plantArbMW, plantArbSocMax, plantReserveSoc, plantPeakMW
+//   sinyal başına: plantRule{ Ptf|Smf|Poi0|Src }{ On,Op,Val,Act,Mw }
+// EPİAŞ PTF gün öncesi seriden (bugünün saatleri tam), SMF yalnız yayınlanmış
+// saatlerde değerlendirilir; PoC ölçümü yoksa poi0 kuralı atlanır.
+
+export type PlantMode = "manual" | "arb" | "peak";
+export type PlantRuleSignal = "ptf" | "smf" | "poi0" | "src";
+
+export interface PlantRule {
+  on: boolean;
+  op: "<" | ">";
+  value: number;
+  act: "chg" | "dis";
+  mw: number;
+}
+
+export interface PlantControlParams {
+  mode: PlantMode;
+  maxMW: number;
+  arbSocMax: number;
+  reserveSoc: number;
+  peakMW: number;
+  rules: Partial<Record<PlantRuleSignal, PlantRule>>;
+}
+
+const SIGNAL_SUFFIX: Record<PlantRuleSignal, string> = {
+  ptf: "Ptf",
+  smf: "Smf",
+  poi0: "Poi0",
+  src: "Src",
+};
+
+/** Sorgu — site_params düz anahtarlarından plant controller parametreleri. */
+export function readPlantControlParams(raw: Record<string, unknown>): PlantControlParams {
+  const num = (value: unknown, fallback: number): number =>
+    typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  const mode: PlantMode =
+    raw.plantMode === "arb" || raw.plantMode === "peak" ? raw.plantMode : "manual";
+  const rules: Partial<Record<PlantRuleSignal, PlantRule>> = {};
+  for (const [signal, suffix] of Object.entries(SIGNAL_SUFFIX) as Array<[PlantRuleSignal, string]>) {
+    if (raw[`plantRule${suffix}On`] !== true) continue;
+    const value = raw[`plantRule${suffix}Val`];
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    rules[signal] = {
+      on: true,
+      op: raw[`plantRule${suffix}Op`] === "<" ? "<" : ">",
+      value,
+      act: raw[`plantRule${suffix}Act`] === "chg" ? "chg" : "dis",
+      mw: Math.max(0, num(raw[`plantRule${suffix}Mw`], 0)),
+    };
+  }
+  return {
+    mode,
+    maxMW: Math.max(0, num(raw.plantArbMW, 10)),
+    arbSocMax: num(raw.plantArbSocMax, 90),
+    reserveSoc: num(raw.plantReserveSoc, 5),
+    peakMW: Math.max(0, num(raw.plantPeakMW, 15)),
+    rules,
+  };
+}
+
+/** Sorgu — piyasa/ölçüm görünümü (undefined = değerlendirilemez). */
+export interface PlantMarketView {
+  ptf?: number;
+  smf?: number;
+  poi0?: number;
+  src?: number;
+}
+
+export interface PlantDecision {
+  active: boolean;
+  mode: PlantMode;
+  dir?: "chg" | "dis";
+  mw: number;
+  rule?: PlantRuleSignal | "peak";
+  reason?: string;
+}
+
+/** Arbitraj koşul önceliği (demo semantiği): PoC → SMF → PTF. */
+const ARBITRAGE_ORDER: PlantRuleSignal[] = ["poi0", "smf", "ptf"];
+
+/**
+ * Sorgu — plant controller kararı (saf). Öncelik: program > arb/peak > POI;
+ * bu fonksiyon yalnız arb/peak değerlendirir. SOC penceresi: şarjda
+ * `arbSocMax`, deşarjda `reserveSoc`; güç `maxMW` ile sınırlı.
+ */
+export function evaluatePlantControl(
+  params: PlantControlParams,
+  market: PlantMarketView,
+  socAvg: number | undefined,
+): PlantDecision {
+  const soc =
+    typeof socAvg === "number" && Number.isFinite(socAvg) ? socAvg : undefined;
+  const gate = (dir: "chg" | "dis"): string | undefined => {
+    if (soc === undefined) return "soc_unknown";
+    if (dir === "chg" && soc >= params.arbSocMax) return "soc_max";
+    if (dir === "dis" && soc <= params.reserveSoc) return "soc_reserve";
+    return undefined;
+  };
+  if (params.mode === "manual") return { active: false, mode: "manual", mw: 0, reason: "manual" };
+  if (params.mode === "arb") {
+    for (const signal of ARBITRAGE_ORDER) {
+      const rule = params.rules[signal];
+      if (rule === undefined || !rule.on) continue;
+      const value = market[signal];
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      const hit = rule.op === "<" ? value < rule.value : value > rule.value;
+      if (!hit) continue;
+      const mw = Math.min(params.maxMW, Math.max(0, rule.mw));
+      if (mw <= 0) continue;
+      const blocked = gate(rule.act);
+      if (blocked !== undefined) {
+        return { active: false, mode: "arb", mw: 0, rule: signal, reason: blocked };
+      }
+      return { active: true, mode: "arb", dir: rule.act, mw, rule: signal };
+    }
+    return { active: false, mode: "arb", mw: 0, reason: "no_condition" };
+  }
+  // Tepe kesme: PoC üretimi eşik üstü → şarj, eşiğin altı → deşarj (fark kadar).
+  const poc = market.src ?? market.poi0;
+  if (typeof poc !== "number" || !Number.isFinite(poc)) {
+    return { active: false, mode: "peak", mw: 0, reason: "no_poc" };
+  }
+  const over = poc - params.peakMW;
+  if (over > 0.1) {
+    const blocked = gate("chg");
+    if (blocked !== undefined) {
+      return { active: false, mode: "peak", mw: 0, rule: "peak", reason: blocked };
+    }
+    return { active: true, mode: "peak", dir: "chg", mw: Math.min(params.maxMW, over), rule: "peak" };
+  }
+  if (over < -0.1) {
+    const blocked = gate("dis");
+    if (blocked !== undefined) {
+      return { active: false, mode: "peak", mw: 0, rule: "peak", reason: blocked };
+    }
+    return { active: true, mode: "peak", dir: "dis", mw: Math.min(params.maxMW, -over), rule: "peak" };
+  }
+  return { active: false, mode: "peak", mw: 0, reason: "within_deadband" };
+}
+
+/**
+ * Komut — kararı PCS setpoint'lerine yazar. Throttle: aynı yön+güç yeniden
+ * yazılmaz (state `plantControlTarget`). Koşul yoksa `set_power_zero`.
+ */
+export async function applyPlantControl(
+  host: ManagementHost,
+  station: StationConfig,
+  decision: PlantDecision,
+): Promise<{ applied: number }> {
+  const previous =
+    (await host.state.get<{ dir?: string; mw?: number; active?: boolean }>("plantControlTarget")) ??
+    {};
+  const same =
+    previous.active === decision.active &&
+    previous.dir === decision.dir &&
+    typeof previous.mw === "number" &&
+    Math.abs(previous.mw - decision.mw) < 0.05;
+  if (same) return { applied: 0 };
+  await host.state.put("plantControlTarget", {
+    active: decision.active,
+    ...(decision.dir !== undefined ? { dir: decision.dir } : {}),
+    mw: decision.mw,
+  });
+  if (!decision.active || decision.dir === undefined) {
+    const results = await Promise.allSettled(
+      station.pcs.map((deviceId) => host.actions.command({ deviceId, command: "set_power_zero" })),
+    );
+    return { applied: results.filter((r) => r.status === "fulfilled" && r.value.success).length };
+  }
+  const perPcs = (decision.mw * 1000) / Math.max(1, station.pcs.length);
+  const command = decision.dir === "chg" ? "charge" : "discharge";
+  const results = await Promise.allSettled(
+    station.pcs.map((deviceId) =>
+      host.actions.command({ deviceId, command, params: { powerKw: perPcs } }),
+    ),
+  );
+  let applied = 0;
+  for (const result of results) {
+    if (result.status === "fulfilled" && result.value.success) applied += 1;
+    else {
+      const reason =
+        result.status === "fulfilled" ? (result.value.reason ?? "rejected") : String(result.reason);
+      void host.actions.log("warn", "Plant controller setpoint yazımı başarısız", { reason });
+    }
+  }
+  return { applied };
+}
+
+/**
+ * Komut — plant controller kapanışı: manuel moda/programa geçilince önceki
+ * aktif setpoint bir kez sıfırlanır (PCS'in yüklü kalmasını önler).
+ */
+export async function releasePlantControl(
+  host: ManagementHost,
+  stations: readonly StationConfig[],
+): Promise<boolean> {
+  const previous =
+    (await host.state.get<{ active?: boolean }>("plantControlTarget")) ?? {};
+  if (previous.active !== true) return false;
+  await host.state.put("plantControlTarget", { active: false, mw: 0 });
+  const results = await Promise.allSettled(
+    stations.flatMap((station) =>
+      station.pcs.map((deviceId) => host.actions.command({ deviceId, command: "set_power_zero" })),
+    ),
+  );
+  return results.some((r) => r.status === "fulfilled" && r.value.success);
+}
+
+/** Sorgu — piyasa görünümü: son PTF/SMF noktası (şimdiye kadar). */
+export async function readPlantMarket(
+  host: ManagementHost,
+  now: Date = new Date(),
+): Promise<PlantMarketView> {
+  const from = new Date(now.getTime() - 36 * 3600 * 1000);
+  const [ptf, smf] = await Promise.all([
+    host.market.series("ptf", from, now).catch(() => []),
+    host.market.series("smf", from, now).catch(() => []),
+  ]);
+  const latest = (points: Array<{ value: number }>): number | undefined =>
+    points.length > 0 ? points[points.length - 1]!.value : undefined;
+  return { ptf: latest(ptf), smf: latest(smf) };
 }
 
 function numberOr(value: unknown, fallback: number): number {
@@ -422,6 +682,11 @@ export class GdPmsSiteExtension implements IManagementExtension {
     this.params = params;
     const program = readProgramParams(host.params);
     const programInfo = await this.superviseProgram(host, params, program);
+    // Plant controller (arbitraj / tepe kesme) — manuel program aktifken yazmaz.
+    const plant = readPlantControlParams(host.params);
+    const programActive = programInfo?.payload !== undefined && programInfo.payload.active === true;
+    const market = plant.mode !== "manual" && !programActive ? await readPlantMarket(host) : undefined;
+    if (market === undefined) await releasePlantControl(host, params.stations);
     const now = new Date().toISOString();
     await Promise.all(
       params.stations.map(async (station) => {
@@ -431,7 +696,29 @@ export class GdPmsSiteExtension implements IManagementExtension {
           params,
           now,
         );
-        if (params.poi.enabled) {
+        if (market !== undefined) {
+          const socValues = station.bsc
+            .map((deviceId) => number(host.snapshot.latest(deviceId), "BSC SOC"))
+            .filter((value): value is number => value !== undefined);
+          const socAvg =
+            socValues.length > 0
+              ? socValues.reduce((a, b) => a + b, 0) / socValues.length
+              : undefined;
+          const decision = evaluatePlantControl(plant, market, socAvg);
+          const outcome = await applyPlantControl(host, station, decision);
+          payload.plantControl = {
+            mode: plant.mode,
+            active: decision.active,
+            ...(decision.dir !== undefined ? { dir: decision.dir } : {}),
+            mw: decision.mw,
+            ...(decision.rule !== undefined ? { rule: decision.rule } : {}),
+            ...(decision.reason !== undefined ? { reason: decision.reason } : {}),
+            applied: outcome.applied,
+            ...(socAvg !== undefined ? { soc: socAvg } : {}),
+          };
+        }
+        // POI kapalı çevrim yalnız manuel modda (plant controller ile çakışmaz).
+        if (params.poi.enabled && market === undefined) {
           const control = await applyPoiControl(
             host,
             station,
@@ -570,6 +857,37 @@ export class GdPmsSiteExtension implements IManagementExtension {
         ? stored
         : { startedAt, stopped: [], completed: false };
     const result = evaluateProgram(program, runtime, scopes, (deviceId) => host.snapshot.latest(deviceId));
+    // Zaman/enerji sınırı (programStopAt): süre dolduysa SOC'e bakılmaksızın
+    // kalan üniteler FL-03 Idle'a alınır ve program tamamlanır (timer stop
+    // komutu PCS'i ayrıca durdurur; bu blok program durumunu kapatır).
+    let allDone = result.allDone;
+    if (typeof program.stopAt === "number" && nowSec0 >= program.stopAt) {
+      for (const scope of scopes) {
+        if (result.runtime.stopped.includes(scope.unit)) continue;
+        for (const deviceId of scope.pcs) {
+          try {
+            await host.actions.command({ deviceId, command: "set_power_zero" });
+            await host.actions.command({ deviceId, command: "standby" });
+          } catch {
+            // komut hatası programı durdurmaz — sonraki çevrim yeniden dener
+          }
+        }
+        result.runtime.stopped.push(scope.unit);
+        for (const entry of result.progress) {
+          if (entry.unit === scope.unit) entry.done = true;
+        }
+        try {
+          await host.actions.log(
+            "info",
+            `Program: süre/enerji sınırı doldu — BESS#${scope.unit} FL-03 Idle (S06=0, S19)`,
+            { unit: scope.unit },
+          );
+        } catch {
+          // log best-effort
+        }
+      }
+      allDone = scopes.length > 0 && scopes.every((scope) => result.runtime.stopped.includes(scope.unit));
+    }
     for (const scope of result.newlyDone) {
       for (const deviceId of scope.pcs) {
         try {
@@ -592,7 +910,7 @@ export class GdPmsSiteExtension implements IManagementExtension {
     const nowSec = Math.floor(Date.now() / 1000);
     let completed = result.runtime.completed;
     let restUntil = result.runtime.restUntil;
-    if (result.allDone && !runtime.completed && restUntil === undefined) {
+    if (allDone && !runtime.completed && restUntil === undefined) {
       const restH = typeof program.restH === "number" && Number.isFinite(program.restH) ? program.restH : 0;
       const full = program.full;
       if (full !== undefined) {
@@ -617,11 +935,11 @@ export class GdPmsSiteExtension implements IManagementExtension {
         completed = true;
       }
     }
-    if (result.allDone && restUntil !== undefined && !completed && nowSec >= restUntil) {
+    if (allDone && restUntil !== undefined && !completed && nowSec >= restUntil) {
       completed = true;
       restUntil = undefined;
     }
-    if (result.allDone && !runtime.completed) {
+    if (allDone && !runtime.completed) {
       try {
         await host.actions.log(
           "info",

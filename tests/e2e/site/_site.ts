@@ -22,7 +22,7 @@ export const INJECT = process.env.DEMO_FIELD_INJECT_URL || "http://localhost:809
 
 export const FIELD_UI = process.env.FIELD_UI_URL || "http://localhost:8088";
 const ADMIN = process.env.E2E_ADMIN_USER || "admin";
-const PASSWORD = process.env.E2E_ADMIN_PASSWORD || "password1234";
+const PASSWORD = process.env.E2E_ADMIN_PASSWORD || "password123";
 
 /**
  * Aktif stack'in FIELD_ID'si.
@@ -76,9 +76,23 @@ export async function prepareSite(): Promise<void> {
 
 /** UI login akışı (login + portföy sayfası). */
 export async function loginUi(page: import("@playwright/test").Page): Promise<void> {
-  await page.goto(`${FIELD_UI}/login`);
-  await page.getByTestId("login-username").fill(ADMIN);
-  await page.getByTestId("login-password").fill(PASSWORD);
-  await page.getByTestId("login-submit").click();
-  await expect(page.getByTestId("demo-logo")).toBeVisible({ timeout: 20_000 });
+  await page.goto(`${FIELD_UI}/`);
+  const dialog = page.locator("#loginDlg");
+  const user = page.locator("#userName");
+  const dialogOpen = async (): Promise<boolean> =>
+    dialog.evaluate((d) => (d as HTMLDialogElement).open).catch(() => false);
+  // Oturum localStorage'da kalabilir (reload): dialog açık değilse ve kullanıcı
+  // zaten admin ise dokunma; aksi halde giriş formunu doldur.
+  await expect
+    .poll(async () => (await dialogOpen()) || (await user.innerText()).includes(ADMIN), {
+      timeout: 20_000,
+    })
+    .toBe(true);
+  if (await dialogOpen()) {
+    await page.locator("#lgUser").fill(ADMIN);
+    await page.locator("#lgPass").fill(PASSWORD);
+    await page.locator("#lgGo").click();
+    await expect.poll(dialogOpen, { timeout: 20_000 }).toBe(false);
+  }
+  await expect(user).toContainText(ADMIN, { timeout: 20_000 });
 }

@@ -8,6 +8,7 @@ import type { DownsampleOptions } from "@gd-monorepo/core";
 import type { HubAccessRequest } from "../../../../infrastructure/hub-tunnel";
 import { HubTtlCache } from "./hub-ttl-cache";
 import { SYSTEM_USER_HEADERS } from "../../../../infrastructure/hub-tunnel/system-headers";
+import type { RemoteAlarm } from "../alarms/alarm-mirror";
 
 /** HubContainerView yapılandırması. */
 export interface HubContainerViewConfig {
@@ -155,6 +156,42 @@ export class HubContainerView implements IContainerProxy {
     return this.cache.peek(containerId) ?? [];
   }
 
+  /**
+   * Sorgu — konteynerin birleşik alarm listesi (hub opak erişimi).
+   * Hata/şema bozuksa `undefined` (çağıran son bilineni korur; boş liste ile
+   * karıştırılmaz — geçiş üretilmez).
+   */
+  async containerAlarms(containerId: string): Promise<RemoteAlarm[] | undefined> {
+    if (!this.presence.has(containerId)) return undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.queryTimeoutMs);
+    try {
+      const response = await this.accessFn({
+        peerId: containerId,
+        serviceId: this.serviceId,
+        path: "/api/unified/alarms",
+        method: "GET",
+        headers: this.userHeaders,
+        signal: controller.signal,
+      });
+      if (!response.ok) return undefined;
+      const body = (await response.json()) as { alarms?: unknown };
+      if (!Array.isArray(body.alarms)) return undefined;
+      return body.alarms.filter(
+        (candidate): candidate is RemoteAlarm =>
+          typeof candidate === "object" &&
+          candidate !== null &&
+          typeof (candidate as RemoteAlarm).deviceId === "string" &&
+          typeof (candidate as RemoteAlarm).alarmName === "string" &&
+          typeof (candidate as RemoteAlarm).active === "boolean",
+      );
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async historical(
     containerId: string,
     params: Omit<DownsampleOptions, "deviceId">,
@@ -234,28 +271,27 @@ export class HubContainerView implements IContainerProxy {
     containerId: string,
     path: string,
   ): Promise<TelemetryData[] | undefined> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error("hub query timeout")), this.queryTimeoutMs);
-    });
+    // Zaman aşımı fetch'i GERÇEKTEN iptal etmeli: Promise.race ile yarıştırılan
+    // timer fetch'i öksüz bırakıyor, okunmayan yanıt gövdesi hub stream slotunu
+    // tutuyor ve 16'lık pencere dolu kalıyordu (max-streams → veri donuyordu).
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.queryTimeoutMs);
     try {
-      const response = await Promise.race([
-        this.accessFn({
-          peerId: containerId,
-          serviceId: this.serviceId,
-          path,
-          method: "GET",
-          headers: this.userHeaders,
-        }),
-        timeout,
-      ]);
+      const response = await this.accessFn({
+        peerId: containerId,
+        serviceId: this.serviceId,
+        path,
+        method: "GET",
+        headers: this.userHeaders,
+        signal: controller.signal,
+      });
       if (!response.ok) return undefined;
       const body = (await response.json()) as { telemetries?: unknown };
       return Array.isArray(body.telemetries) ? (body.telemetries as TelemetryData[]) : [];
     } catch {
       return undefined;
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      clearTimeout(timer);
     }
   }
 

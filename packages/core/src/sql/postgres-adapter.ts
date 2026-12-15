@@ -26,6 +26,14 @@ export class PostgresAdapter implements ISqlDatabase {
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
     });
+    // Boşta bekleyen bağlantı PG tarafından kesilirse (örn. 57P01 admin_shutdown,
+    // DB restart) Pool 'error' olayı yayar; dinleyici yoksa Node süreci çöker.
+    this.pool.on("error", (error: Error) => {
+      console.error(
+        "[PostgresAdapter] Havuz baglanti hatasi:",
+        error.message,
+      );
+    });
 
     const client = await this.pool.connect();
     client.release();

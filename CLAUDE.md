@@ -1,7 +1,7 @@
 # Claude Code — Repo Rehberi
 
 > Bu dosya Claude Code içindir. Takımın ortak kaynağı `AGENTS.md`'dir; aşağıdaki
-> import ile aynen yüklenir (AGENTS-* referansları dahil). OpenCode kurulumu
+> import ile aynen yüklenir (AGENTS-\* referansları dahil). OpenCode kurulumu
 > `.opencode/`, Codex kurulumu `.codex/` altındadır — üçü de aynı repoda birlikte yaşar.
 
 @AGENTS.md
@@ -9,18 +9,12 @@
 ## Claude Code'a özgü notlar
 
 ## Ön yüz kuralları
+
 - PMS arayüz geliştirmeleri @apps/site içersinde yapılır
 - EMS arayüz geliştirmeleri @apps/container içerisinde yapılır.
 
-## Klasör kuralları
-- Kod değişikliği yalnızca şu klasörlerde yapılır: @packages/simulators, @apps/container, @apps/site, @apps/sim-lab.
-- **Doküman istisnası:** İş akışının SPEC / KAPANIŞ dokümanları için `docs/` klasörüne yazılabilir.
-- **Yasak alanlar:** `services/**` ve `packages/simulators` dışındaki tüm `packages/**`. Bu alanlarda değişiklik
-  gerekirse dokunma, işi durdur ve GitHub Issue aç.
-- **Issue açma:** Issue dışa dönük bir işlemdir — önce taslak (başlık + gerekçe + önerilen değişiklik) hazırlanır,
-  developer onayı alındıktan sonra `gh issue create` ile açılır.
-
 ## İş akışının Claude Code uyarlaması
+
 - AGENTS.md'deki DeepSeek/GLM model adları ve `~/.opencode/plan/` konumu OpenCode içindir; Claude Code'da aynı
   aşamalar (SPEC → onay → SÖZLEŞME+TEST → onay → IMPL+MUTASYON → REVIEW) bu oturumda yürütülür.
 - **SPEC konumu:** SPEC doğrudan `docs/architecture/<MODUL>-MIMARISI.md` olarak açılır (Status `✏️ Specified`);
@@ -51,28 +45,33 @@ Kapsam: `configs/maneuvers/{site,container}/*.json` içindeki her manevra ve ope
 - **Klasör istisnası:** Bu işler için `configs/maneuvers/**` ve `tests/e2e/**` klasörlerine yazılabilir.
 
 ## Elegant Object — React istisnası
+
 - React component'lerinin render etmeyeceği durumda `null` döndürmesi serbesttir; satıra
   `// ELEGANT-EXCEPTION: React component render etmiyor` yorumu eklenir.
 
 ### Nx (plugin'den gelir)
+
 - `.claude/settings.json` içindeki `nx@nx-claude-plugins` marketplace'i etkindir:
   nx-mcp MCP sunucusu + nx skill'leri + `ci-monitor-subagent` plugin'den gelir.
   Bu repoda nx skill/subagent KOPYASI tutulmaz (tek kaynak Nx).
 - CI izleme işleri için Nx plugin'inin `monitor-ci` skill'ini kullanın.
 
 ### Bu repoda taşınan özel parçalar
+
 - `reviewer` subagent — `.claude/agents/reviewer.md` (KAPANIŞ dokümanı üretimi;
   AGENTS.md "Geliştirme İş Akışı" aşama 5).
 - `/kapanis` komutu — `.claude/commands/kapanis.md`.
 - opencode'a özgü JS plugin'leri (sonar-watch) burada yoktur.
 
 ### Ponytail (opsiyonel)
+
 - Bu repo opencode'da ponytail (lazy senior dev modu) kullanır; Claude Code için
   otomatik kurulmaz. İstersen:
   `/plugin marketplace add DietrichGebert/ponytail` →
   `/plugin install ponytail@ponytail`.
 
 ### Kaynaklar
+
 - Hızlı komutlar, test katmanları ve zorunlu iş akışı `AGENTS.md` + `TESTING.md`
   içindedir; buraya kopyalamayın.
 
@@ -97,6 +96,5 @@ Kapsam: `configs/maneuvers/{site,container}/*.json` içindeki her manevra ve ope
 - USE for: advanced config options, unfamiliar flags, migration guides, plugin configuration, edge cases
 - DON'T USE for: basic generator syntax (`nx g @nx/react:app`), standard commands, things you already know
 - The `nx-generate` skill handles generator discovery internally - don't call nx_docs just to look up generator syntax
-
 
 <!-- nx configuration end-->
