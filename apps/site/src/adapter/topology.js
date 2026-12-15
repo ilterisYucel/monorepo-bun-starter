@@ -41,6 +41,7 @@ export function buildStationTopologies(base, fieldTopology) {
       containers: [...(station.containers ?? [])],
       pcsIds: [...(station.pcs ?? [])],
       mvDeviceId: station.mvDeviceId,
+      auxDeviceId: station.auxDeviceId,
     };
   });
 }

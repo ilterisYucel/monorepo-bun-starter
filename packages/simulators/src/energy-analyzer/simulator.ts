@@ -189,6 +189,7 @@ export class EnergyAnalyzerSimulator implements ISimulator {
         });
       }
     }
+    if (this.injected === undefined) this.seedDemand(measurements);
     this.injected = measurements;
     this.applyInjected(measurements);
   }
@@ -196,6 +197,22 @@ export class EnergyAnalyzerSimulator implements ISimulator {
   /** Komut — ölçüm enjeksiyonunu kaldırır; cihaz kendi mock dalgalanmasına döner (idempotent). */
   clearMeasurements(): void {
     this.injected = undefined;
+  }
+
+  /** Talep (demand) kayıtları ilk gerçek ölçümden başlar — mock başlangıç piki (85 kW) ölçüm gibi görünmez. */
+  private seedDemand(m: EnergyAnalyzerMeasurements): void {
+    this.state.demandPowerPresent = m.activePowerKw;
+    this.state.demandPowerPeak = m.activePowerKw;
+    this.state.demandCurrentPresent = m.currentA;
+  }
+
+  /** Akım dengesizliği (%) — enjekte ölçümde fazlardan hesaplanır, yoksa mock dalgalanma. */
+  private unbalance(phase: PhaseValues | undefined, base: number, amplitude: number): number {
+    if (this.injected === undefined) return fluctuate(base, amplitude);
+    const phases = [this.state.phaseA, this.state.phaseB, this.state.phaseC];
+    const avg = phases.reduce((x, p) => x + p.current, 0) / phases.length;
+    if (avg <= 0) return 0;
+    return Math.max(...(phase === undefined ? phases : [phase]).map((p) => (Math.abs(p.current - avg) / avg) * 100));
   }
 
   /** Enjekte seti faz değerlerine yazar (dengeli üç faz). */
@@ -301,14 +318,14 @@ export class EnergyAnalyzerSimulator implements ISimulator {
       case INPUT.CURRENT_AVG:     return f((s.phaseA.current + s.phaseB.current + s.phaseC.current) / 3)[0];
       case INPUT.CURRENT_AVG + 1: return f((s.phaseA.current + s.phaseB.current + s.phaseC.current) / 3)[1];
 
-      case INPUT.CURRENT_UNBAL_A:     return f(fluctuate(5, 3))[0];
-      case INPUT.CURRENT_UNBAL_A + 1: return f(fluctuate(5, 3))[1];
-      case INPUT.CURRENT_UNBAL_B:     return f(fluctuate(5, 3))[0];
-      case INPUT.CURRENT_UNBAL_B + 1: return f(fluctuate(5, 3))[1];
-      case INPUT.CURRENT_UNBAL_C:     return f(fluctuate(5, 3))[0];
-      case INPUT.CURRENT_UNBAL_C + 1: return f(fluctuate(5, 3))[1];
-      case INPUT.CURRENT_UNBAL_WORST:     return f(fluctuate(8, 4))[0];
-      case INPUT.CURRENT_UNBAL_WORST + 1: return f(fluctuate(8, 4))[1];
+      case INPUT.CURRENT_UNBAL_A:     return f(this.unbalance(s.phaseA, 5, 3))[0];
+      case INPUT.CURRENT_UNBAL_A + 1: return f(this.unbalance(s.phaseA, 5, 3))[1];
+      case INPUT.CURRENT_UNBAL_B:     return f(this.unbalance(s.phaseB, 5, 3))[0];
+      case INPUT.CURRENT_UNBAL_B + 1: return f(this.unbalance(s.phaseB, 5, 3))[1];
+      case INPUT.CURRENT_UNBAL_C:     return f(this.unbalance(s.phaseC, 5, 3))[0];
+      case INPUT.CURRENT_UNBAL_C + 1: return f(this.unbalance(s.phaseC, 5, 3))[1];
+      case INPUT.CURRENT_UNBAL_WORST:     return f(this.unbalance(undefined, 8, 4))[0];
+      case INPUT.CURRENT_UNBAL_WORST + 1: return f(this.unbalance(undefined, 8, 4))[1];
 
       case INPUT.VOLTAGE_LL_AB:   return f(s.phaseA.voltageLL)[0];
       case INPUT.VOLTAGE_LL_AB + 1: return f(s.phaseA.voltageLL)[1];

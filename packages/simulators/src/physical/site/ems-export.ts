@@ -29,7 +29,8 @@ const FILE_NAMES: Partial<Record<SiteDevice["type"], (d: SiteDevice) => string>>
   cb: (d) => `cb-${d.index}.json`,
   "dc-meter": () => "dc-meter-1.json",
   "dc-output": (d) => `dc-output-${d.index}.json`,
-  "energy-analyzer": () => "pm5340-1.json",
+  // Konteynerde tek analizör var; sahada istasyon başına bir AUX analizörü olur → dosya adı kimlikten.
+  "energy-analyzer": (d) => (d.scope === "field" ? `${d.deviceId.toLowerCase()}.json` : "pm5340-1.json"),
   imd: () => "imd-1.json",
   fss: () => "fss-1.json",
   "control-panel-io": () => "control-panel-io-1.json",
@@ -139,7 +140,7 @@ export function exportEmsConfigs(model: SiteModel, repoRoot: string, outDirRel?:
     Object.entries(st.feeders).forEach(([cell, units], j) => (feeders[String.fromCharCode(65 + j)] = { cell, units }));
     const units = [...new Set(Object.values(st.feeders).flat())].sort((a, b) => a - b);
     const pcs = model.devices.filter((d) => (d.type === "wattox-pcs" || d.type === "pe-bci-pcs") && d.feeder?.station === st.id).map((d) => d.key);
-    return { key: `bess${i + 1}`, name: st.name ?? st.id, feeders, units, containers: units.map((u) => `container-${u}`), pcs, mvDeviceId: st.id };
+    return { key: `bess${i + 1}`, name: st.name ?? st.id, feeders, units, containers: units.map((u) => `container-${u}`), pcs, mvDeviceId: st.id, ...(st.auxAnalyzer === true ? { auxDeviceId: `${st.id}-AUX` } : {}) };
   });
   write("site/topology.json", JSON.stringify({ stations }, null, 2) + "\n");
   write("site/docker-compose.simlab.yml", composeOverlay("site", `${outRel}/site`));
@@ -163,7 +164,7 @@ ${s.description ?? ""}
 - Konteyner: ${s.containers.count} × (${s.containers.bscPerContainer} BSC × ${s.containers.racksPerBsc} raf, ${s.containers.hvacPerContainer} HVAC)
 - PCS: ${model.devices.filter((d) => d.type === "wattox-pcs").length} (BSC başına 1)
 - EMS → simülatör adresi: \`${net.emsHost}\` (docker içinden host makine)
-- Port şeması: konteyner *n* için taban \`${net.containerPortBase} + (n−1)×${net.containerPortStride}\`; BSC-b +b, konnektör-b +5+b, HVAC-h +10+h, CB-b +30+b, DC metre +41, DC çıkış-k +41+k, PM5340 +51, IMD +52, FSS +53, panel IO +54. Saha: PCS-n \`${net.fieldPortBase}+n\` (BMS yüzü +100+n), OG köşk \`${net.fieldPortBase}+201\`.
+- Port şeması: konteyner *n* için taban \`${net.containerPortBase} + (n−1)×${net.containerPortStride}\`; BSC-b +b, konnektör-b +5+b, HVAC-h +10+h, CB-b +30+b, DC metre +41, DC çıkış-k +41+k, PM5340 +51, IMD +52, FSS +53, panel IO +54. Saha: PCS-n \`${net.fieldPortBase}+n\` (BMS yüzü +100+n), OG köşk \`${net.fieldPortBase}+201\`, istasyon AUX analizörü \`${net.fieldPortBase}+261\`.
 
 ## Kullanım
 

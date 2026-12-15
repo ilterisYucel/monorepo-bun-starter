@@ -192,6 +192,29 @@ export function buildPcs(rows) {
   };
 }
 
+/** Panonun gerilimli sayıldığı alt sınır (V, faz arası; nominal 400 V). */
+const AUX_LIVE_V = 50;
+
+/**
+ * Sorgu — istasyon AUX panosu (H02 AUX trafosunun 400 V tarafındaki PM5340).
+ * `live`: true = gerilim var, false = pano gerilimsiz, undefined = ölçüm yok.
+ */
+export function buildStationAux(rows) {
+  const v = numberOf(rows, "Voltage L-L Avg");
+  return {
+    live: v !== undefined ? v > AUX_LIVE_V : undefined,
+    kW: numberOf(rows, "Active Power Total"),
+    kvar: numberOf(rows, "Reactive Power Total"),
+    kva: numberOf(rows, "Apparent Power Total"),
+    pf: numberOf(rows, "Power Factor Total"),
+    v,
+    hz: numberOf(rows, "Frequency"),
+    iA: numberOf(rows, "Current Avg"),
+    eKWh: numberOf(rows, "Active Energy Delivered"),
+    peakKW: numberOf(rows, "Peak Demand Power"),
+  };
+}
+
 /** Sorgu — HVAC ünitesi (durum + sıcaklıklar). */
 export function buildHvac(rows) {
   if (!rows?.length) return null;
@@ -422,6 +445,7 @@ export function alarmsForStation(
     if (typeof deviceId !== "string") return false;
     if (pcs.has(deviceId)) return true;
     if (station?.mvDeviceId !== undefined && deviceId === station.mvDeviceId) return true;
+    if (station?.auxDeviceId !== undefined && deviceId === station.auxDeviceId) return true;
     const container = /^container-(\d+):/.exec(deviceId);
     if (container) return units.has(Number(container[1]));
     return includeUnmatched && !(allStationDeviceIds?.has?.(deviceId) ?? false);
@@ -443,7 +467,7 @@ export function buildLiveStationState({ station, derived, alarms, rowsOf } = {})
   const pcsPerUnit = Math.max(1, Math.ceil((station.pcs?.length ?? 0) / station.units.length));
   const mvRows = station.mvDeviceId ? rowsOf(station.mvDeviceId) : [];
   const mv = buildMvStation(mvRows);
-  const pmRows = rowsOf(`container-${station.units[0]}:PM5340-1`);
+  const aux = buildStationAux(station.auxDeviceId ? rowsOf(station.auxDeviceId) : []);
   const units = station.units.map((n, index) => {
     const feeder =
       station.feeders?.A?.units?.includes(n) ? "A" : station.feeders?.B?.units?.includes(n) ? "B" : undefined;
@@ -518,7 +542,7 @@ export function buildLiveStationState({ station, derived, alarms, rowsOf } = {})
       Number.isFinite(tCold) &&
       tHot <= limits.tempMax &&
       tCold >= limits.tempMin;
-    const pmActive = numberOf(pmRows, "Active Power Total");
+    const pmRows = rowsOf(`container-${n}:PM5340-1`);
     return {
       n,
       ...(feeder !== undefined ? { feeder } : {}),
@@ -546,7 +570,12 @@ export function buildLiveStationState({ station, derived, alarms, rowsOf } = {})
         mode: "auto",
       },
       ctrl,
-      auxKW: { total: pmActive },
+      auxKW: {
+        total: numberOf(pmRows, "Active Power Total"),
+        kvar: numberOf(pmRows, "Reactive Power Total"),
+        v: numberOf(pmRows, "Voltage L-L Avg"),
+        iA: numberOf(pmRows, "Current Avg"),
+      },
       auxKWh: numberOf(pmRows, "Active Energy Delivered"),
     };
   });
@@ -561,10 +590,11 @@ export function buildLiveStationState({ station, derived, alarms, rowsOf } = {})
   const kv = mv?.busKv ?? 34.5;
   const mvAmps = (mw) => (Math.abs(mw) * 1000) / (Math.sqrt(3) * kv);
   const amps = mvAmps(poiMW);
-  const auxKW = numberOf(pmRows, "Active Power Total");
+  const feederAux = units.map((u) => u.auxKW.total);
   const iA = {
     H01: amps,
-    H02: auxKW !== undefined ? auxKW / (Math.sqrt(3) * 0.4) : undefined,
+    // H02 OG tarafıdır: AUX trafosunun görünür gücü 34,5 kV'a indirgenir.
+    H02: aux.kva !== undefined ? aux.kva / (Math.sqrt(3) * kv) : undefined,
     H03: amps,
     H04: mvAmps(feederMW.A),
     H05: mvAmps(feederMW.B),
@@ -584,14 +614,12 @@ export function buildLiveStationState({ station, derived, alarms, rowsOf } = {})
       : { H01: undefined, H02: undefined, H04: undefined, H05: undefined, es: {}, iA },
     meter: { pMW: totalP, iA: [amps, amps, amps], vkV: [kv, kv, kv] },
     aux: {
-      live: true,
-      kW: numberOf(pmRows, "Active Power Total"),
-      kvar: numberOf(pmRows, "Reactive Power Total"),
-      pf: numberOf(pmRows, "Power Factor Total"),
-      v: numberOf(pmRows, "Voltage L-L Avg"),
-      hz: numberOf(pmRows, "Frequency"),
-      iA: numberOf(pmRows, "Current Avg"),
-      eKWh: numberOf(pmRows, "Active Energy Delivered"),
+      ...aux,
+      // İstasyon yardımcıları ayrı ölçülmez: pano toplamı − konteyner fiderleri.
+      stationKW:
+        aux.live === true && feederAux.every((v) => v !== undefined)
+          ? Math.max(0, aux.kW - feederAux.reduce((x, v) => x + v, 0))
+          : undefined,
     },
   };
 }

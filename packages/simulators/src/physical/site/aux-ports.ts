@@ -47,6 +47,8 @@ export const AUX_SIGNAL = {
   branchEnergized: (cell: string): string => `branch.${cell}.energized`,
   /** İstasyon giriş hücresi (H01/H02) kapalı mı (boolean) — false iken OG/istasyon AUX ölçümleri 0. */
   stationIncomer: (stationId: string): string => `station.${stationId}.incomer.closed`,
+  /** H02 (AUX trafosu hücresi) kapalı mı (boolean) — false iken istasyon AUX panosu gerilimsizdir (FR-3.3). */
+  stationAuxCell: (stationId: string): string => `station.${stationId}.aux.closed`,
 
   /** UC-4: FSS kuru kontak durumları (boolean) — `FssPanelPort` CP-IO DI2–DI7'ye yazar. */
   fssFault: (container: string): string => `fss.${container}.fault`,
@@ -423,7 +425,7 @@ export interface StationAuxConfig {
  *
  * Hesap: P = Σ konteyner `aux.<c>.kw` + 2,4 kW (istasyon yükü); Q = 0,32·P; V = 400 − 0,02·P(kW)
  * + gürültü; I = S/(√3·V); PF; Hz; enerji. AUX trafosu kapasite sınırı YOK (400 kVA varsayım).
- * Giriş `station.<id>.incomer.closed = false` → tüm ölçümler 0 (FR-3.3). Sinyali olmayan konteyner 0 sayılır
+ * Giriş `station.<id>.incomer.closed = false` VEYA H02 `station.<id>.aux.closed = false` → tüm ölçümler 0 (FR-3.3). Sinyali olmayan konteyner 0 sayılır
  * (tanımsız pipe kanalı uyarısı `PipeSet` tarafından olay günlüğüne basılır). Hiç sinyal yoksa analizöre dokunulmaz.
  */
 export class StationAuxPort {
@@ -439,7 +441,8 @@ export class StationAuxPort {
     const incomer = flagSignal(this.pipes, AUX_SIGNAL.stationIncomer(this.config.stationId), tick);
     const aux = this.config.containers.map((c) => numericSignal(this.pipes, AUX_SIGNAL.auxKw(c), tick));
     if (incomer === undefined && aux.every((v) => v === undefined)) return;
-    if (incomer === false) {
+    const auxCell = flagSignal(this.pipes, AUX_SIGNAL.stationAuxCell(this.config.stationId), tick);
+    if (incomer === false || auxCell === false) {
       meter.setMeasurements(DEAD_SUPPLY);
       return;
     }

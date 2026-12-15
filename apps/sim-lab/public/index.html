@@ -472,7 +472,7 @@ function stBadgePcs(p) {
 
 function renderSite() {
   const mvs = ST.mv;
-  $("#mvbar").innerHTML = mvs.map((m) => `<span class="chip"><b>${esc(m.name)}</b></span>` + m.cells.map((c) => `<span class="cell ${c.closed ? "cl" : "op"}" data-open="${esc(m.id)}" title="${c.id} ${c.closed ? "kapalı" : "açık"} — tıkla: cihaz penceresi">${c.id} ${c.closed ? "■" : "□"}</span>`).join("")).join(" ") +
+  $("#mvbar").innerHTML = mvs.map((m) => `<span class="chip"><b>${esc(m.name)}</b></span>` + m.cells.map((c) => `<span class="cell ${c.closed ? "cl" : "op"}" data-open="${esc(m.id)}" title="${c.id} ${c.closed ? "kapalı" : "açık"} — tıkla: cihaz penceresi">${c.id} ${c.closed ? "■" : "□"}</span>`).join("") + (m.aux ? `<span class="cell ${m.aux.v > 0 ? "cl" : "op"}" data-open="${esc(m.aux.key)}" title="H02 AUX trafosu panosu · PM5340 — tıkla: cihaz penceresi">AUX ${m.aux.v > 0 ? `${m.aux.kw} kW` : "gerilimsiz"}</span>` : "")).join(" ") +
     ` <span class="mut">Aktif arıza ${ST.faults.length} · üstyazım ${ST.overrides.length} · uyumluluk uyarısı ${ST.compatCount}</span>`;
   // fider grupları
   const groups = [];

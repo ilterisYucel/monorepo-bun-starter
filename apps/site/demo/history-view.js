@@ -27,7 +27,7 @@ export const FAMILIES = {
   ...EQUIPMENT,
 };
 /** Equipment selector, in plant order. `pcs` stands for the PCS type of the open station (Wattox map or PE BCI map). */
-const SELECTOR = ['bsc', 'pcs', 'mv', 'hvac', 'auxm', 'imd', 'dcsw', 'dcm', 'fss', 'dco', 'cpio'];
+const SELECTOR = ['bsc', 'pcs', 'mv', 'auxst', 'hvac', 'auxm', 'imd', 'dcsw', 'dcm', 'fss', 'dco', 'cpio'];
 const COLS = { bsc: ['A', 'B'], rack: ['A', 'B'], pcs: ['A', 'B'], hvac: ['1', '2', '3', '4', '5', '6', '7', '8'] };
 const colsOf = fam => COLS[fam] ?? EQUIPMENT[fam].cols;
 const FIRST = { bsc: 'bsc.soc', rack: 'rack.tMax', pcs: 'pcs.p', hvac: 'hvac.returnT' };

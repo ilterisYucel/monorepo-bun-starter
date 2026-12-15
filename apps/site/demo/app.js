@@ -97,7 +97,7 @@ function srcForId(id) {
     return { t1: RS.calc('SOC · SOH', [B(n, b, 'bank.soc'), B(n, b, 'bank.soh')]), t2: RS.calc('DC voltage · max pack temperature', [B(n, b, 'bank.vdc'), B(n, b, 'bank.tmax')]), ps: Pc(n, b, 'pcs.state'), pp: Pc(n, b, 'pcs.p'), pt: Pc(n, b, 'pcs.igbt') }[k]; }
   if ((m = /^nm\d+_ust(\d+)$/.exec(id))) return RS.calc('PMS group status', [B(m[1], 'A', 'bank.state'), Pc(m[1], 'A', 'pcs.state')]);
   if (/^nm\d+_(poiTxt|vtTxt|hzTxt)$/.test(id)) return RS.nomap('H03 metering · energy meter', 'voltage, frequency, active power');
-  if (/^nm\d+_auxTxt$/.test(id)) return RS.nomap('AUX panel network analyzer (400 V)', 'active power');
+  if (/^nm\d+_auxTxt$/.test(id)) return RS.stationAux(TOPO.auxDeviceId, 'active_power_total');
   if ((m = /^nm\d+_fd([AB])txt$/.exec(id))) return RS.nomap(`${TOPO.feeders[m[1]].cell} protection relay`, 'feeder active power');
   if ((m = /^nm\d+_(H\d\d)I$/.exec(id))) return RS.nomap(`${m[1]} protection relay · CT`, 'phase current');
   const un = parseInt(($('bxSvg')?.dataset.key ?? 'u0').slice(1), 10);
@@ -109,7 +109,7 @@ function srcForId(id) {
   if ((m = /^po[PSM]_bess(\d)$/.exec(id))) return RS.calc('station H03 meter and BSC SOC', [RS.nomap(`BESS MV St. #${m[1]} H03 metering`, 'active power'), B(n0, 'A', 'bank.soc')]);
   if (/^po[PS]_src\d$/.test(id) || /^ps\d+(mv|ac|dc|dc2|st)$/.test(id) || /^psOut2?$/.test(id)) return RS.nomap('PV central inverter / PV MV station relay', 'AC / DC power, voltage, current, state (map not given)');
   if ((m = /^poU(P|S|T|St)_(\d+)$/.exec(id))) return { P: RS.calc('Σ PCS active power of the group', [Pc(m[2], 'A', 'pcs.p'), Pc(m[2], 'B', 'pcs.p')]), S: RS.calc('average of the 2 BSC SOC', [B(m[2], 'A', 'bank.soc'), B(m[2], 'B', 'bank.soc')]), T: RS.calc('max of the 2 BSC max pack temperatures', [B(m[2], 'A', 'bank.tmax'), B(m[2], 'B', 'bank.tmax')]), St: RS.calc('PMS group status') }[m[1]];
-  if (/^poAux$/.test(id)) return RS.nomap('AUX panel network analyzer (400 V)', 'active power, current');
+  if (/^poAux$/.test(id)) return RS.stationAux(TOPO.auxDeviceId, 'active_power_total');
   return null;
 }
 function annotateSvgs() {
@@ -237,7 +237,7 @@ function renderPinfo(s, ps) {
   setHTML($('pinfo'), `<div class="pi-name"><b>${TOPO.name}</b><small>${TOPO.id} · ${TOPO.location}</small><span class="pi-tags"><em title="Connection">${ps.connMW} MWe · POI 34.5 kV${lay.collector ? ` · ${lay.collector}` : ''}</em><em title="Main source">${rv(source, RS.model('project configuration (site config)'))}</em></span></div>` +
     it('Plant POI', `${f(ps.poi, 1)} MW`, ps.layout.src.type !== 'none' && ps.control.mode === 'peak' ? `peak shaving ${ps.control.peakMW} MW` : 'manual · Charge / Discharge', (ps.layout.collector ? RS.nomap(`${ps.layout.collector} Q02 metering`, 'active power at the POI meter') : RS.calc('POI = ΣPCS active power × η − AUX (H03 meter map not supplied)', [RS.pcs(u0, 'A', 'pcs.p'), RS.aux('AUXM', `PM5340-${u0}`, 'auxm.active_power_total')]))) +
     it('Available now', `${f(ps.avD, 1)} / ${f(ps.avC, 1)} MW`, 'dis / chg at POI · groups in service', RS.calc('Σ min(PCS max, BSC limit) of available groups, minus losses and AUX', [RS.bsc(u0, 'A', 'bank.disLimit'), RS.bsc(u0, 'A', 'bank.chgLimit'), RS.pcs(u0, 'A', 'pcs.allowDis')])) + it('Dischargeable', `${f(ps.eDis, 1)} MWh`, `to SOC ${L.socMin} %`, RS.calc('Σ (SOC − 3.5 %) × bank energy × SOH', [RS.bsc(u0, 'A', 'bank.soc'), RS.bsc(u0, 'A', 'bank.soh')])) +
-    it('AUX load', `${f(s.aux.kW, 1)} kW`, `${esc(TOPO.station.name.toLowerCase())}`, RS.nomap('AUX panel network analyzer (400 V)', 'total active power')) +
+    it('AUX load', `${f(s.aux.kW, 1)} kW`, `${esc(TOPO.station.name.toLowerCase())}`, RS.stationAux(TOPO.auxDeviceId, 'active_power_total')) +
     it('Ambient', `${f(s.amb)} °C`, `${s.params.ambMode === 'fixed' ? 'fixed' : 'daily profile'} · HVAC outdoor sensor`, RS.hvac(u0, 0, 'hvac.outsideT')));
 }
 /** MV station navigation inside Site layout: every BESS MV station and every main-source MV station of the project. */
@@ -290,7 +290,7 @@ function renderDetail(s) {
   if (tg === 'aux' || tg.startsWith('st:')) {
     const id = tg === 'aux' ? 'H02' : tg.slice(3), c = TOPO.station.cells.find(x => x.id === id), st = s.station, m = s.meter;
     let h = `<div class="dh"><h3>${c ? `${esc(c.id)} · ${esc(c.label)}` : 'AUX panel'}</h3>${c?.kind === 'cb' ? '' : detBtn(tg)}</div>`;
-    if (tg === 'aux' || c?.auxTr) h += `<p class="dsub">AUX transformer and panel · feeds HVAC, FSS, lighting and control of the station.</p><div class="mgrid"><div><small>AUX load</small><b>${f(s.aux.kW, 1)} kW</b></div><div><small>Voltage</small><b>${f(s.aux.v, 0)} V</b></div><div><small>Frequency</small><b>${f(s.aux.hz, 2)} Hz</b></div></div>`;
+    if (tg === 'aux' || c?.auxTr) h += `<p class="dsub">AUX transformer and panel · feeds HVAC, FSS, lighting and control of the station.</p><div class="mgrid">${[['AUX load', `${f(s.aux.kW, 1)} kW`, 'active_power_total'], ['Reactive power', `${f(s.aux.kvar, 1)} kvar`, 'reactive_power_total'], ['Voltage', `${f(s.aux.v, 0)} V`, 'voltage_l_l_avg'], ['Current', `${f(s.aux.iA, 0)} A`, 'current_avg'], ['Frequency', `${f(s.aux.hz, 2)} Hz`, 'frequency'], ['Power factor', f(s.aux.pf, 2), 'power_factor_total']].map(([l, v, id]) => `<div><small>${l}</small><b>${rv(v, RS.stationAux(TOPO.auxDeviceId, id))}</b></div>`).join('')}<div><small>Transformer loading</small><b>${rv(`${f(s.aux.kva / TOPO.aux.trKVA * 100, 0)} %`, RS.calc(`apparent power ÷ ${TOPO.aux.trKVA} kVA`, [RS.stationAux(TOPO.auxDeviceId, 'apparent_power_total')]))}</b></div></div>`;
     else if (c?.kind === 'vt') h += `<p class="dsub">Metering cell · CT ${esc(c.ct)} · revenue / control metering of the station.</p><div class="mgrid"><div><small>Current</small><b>${f(m.iA[0], 0)} A</b></div><div><small>Voltage</small><b>${f(st.kV, 2)} kV</b></div><div><small>Active power</small><b>${f(m.pMW, 2)} MW</b></div><div><small>Frequency</small><b>${f(st.hz, 2)} Hz</b></div></div>`;
     else if (c) h += `<p class="dsub">CT ${esc(c.ct)}${c.motor ? ' · motorised breaker' : ' · manual'}${c.feeder ? ` · Feeder ${c.feeder}` : ''}</p><div class="mgrid"><div><small>Breaker</small><b class="${st[c.id] !== 'closed' ? 'c-warn' : ''}">${POS_TEXT[st[c.id]] ?? '—'}</b></div><div><small>Earthing switch</small><b>${st.es?.[c.id] ? 'Closed' : 'Open'}</b></div><div><small>Current</small><b>${f(st.iA?.[c.id] ?? 0, 0)} A</b></div></div>`;
     if (c?.kind === 'cb') h += `<div class="qa">${gate.html('mv:' + c.id, `${c.id} ${c.label}`)}<button type="button" class="btn sm" data-dlg="${c.id}" ${gated('mv:' + c.id)}>${icon('breaker', { size: 16 })}Operate MV Cell</button></div>`;
@@ -826,7 +826,7 @@ function renderReady(s) {
     { k: 'Site status', ok: s.site.status === 'Ready', t: s.site.status },
     { k: 'Grid at H03', ok: st.kV > 31 && st.kV < 38 && Math.abs(st.hz - 50) < 0.2, t: `${f(st.kV, 2)} kV · ${f(st.hz, 2)} Hz` },
     { k: 'Incomer H01', ok: st.H01 === 'closed', t: POS_TEXT[st.H01] },
-    { k: 'AUX supply', ok: !!s.aux.live, t: s.aux.live ? `${f(s.aux.v, 0)} V` : 'no supply' },
+    { k: 'AUX supply', ok: !!s.aux.live, t: s.aux.live ? `${f(s.aux.v, 0)} V` : s.aux.live === false ? 'no supply' : 'no data' },
     { k: 'Plant mode', ok: !s.plantLock, t: s.plantLock ? `${s.plantLock} (automatic)` : 'Manual' },
   ];
   const siteOk = site.every(x => x.ok), dis = sim.availableMW(undefined, 'dis'), chg = sim.availableMW(undefined, 'chg');

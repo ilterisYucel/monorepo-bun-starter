@@ -78,6 +78,63 @@ export async function fetchPlantSamples({ fieldId, containerIds, from, to, point
   return aggregatePlantSamples(containers);
 }
 
+/** Sorgu — istasyon AUX analizörlerinin satırları (site veritabanı). */
+async function fetchAuxRows({ deviceIds, name, from, to, points }) {
+  if (!deviceIds?.length) return [];
+  const q = new URLSearchParams({ deviceIds: deviceIds.join(","), from, to, points: String(points), names: name });
+  const data = await request(`/api/unified/telemetry/downsampled?${q}`).catch(() => null);
+  return (data?.telemetries ?? []).filter((row) => deviceIds.includes(row.deviceId) && row.name === name);
+}
+
+/** Sorgu — AUX yük eğrisi: dakika → Σ istasyon AUX gücü (kW). */
+export async function fetchAuxSamples({ deviceIds, from, to, points = 240 }) {
+  return auxSamplesFromRows(await fetchAuxRows({ deviceIds, name: "Active Power Total", from, to, points }));
+}
+
+/** Sorgu — çiğ AUX satırları → [{ t, aux }] (cihaz başına kovadaki son değer; cihazlar toplanır). */
+export function auxSamplesFromRows(rows) {
+  const buckets = new Map();
+  for (const row of rows ?? []) {
+    const t = bucketTs(row.timestamp, 60);
+    const value = Number(row.value);
+    if (t == null || !Number.isFinite(value)) continue;
+    if (!buckets.has(t)) buckets.set(t, new Map());
+    buckets.get(t).set(row.deviceId, value);
+  }
+  return [...buckets].sort(([a], [b]) => a - b).map(([t, byDevice]) => ({ t, aux: [...byDevice.values()].reduce((x, v) => x + v, 0) }));
+}
+
+/** Sorgu — iki örnek listesini zaman kovasına göre birleştirir. */
+export function mergeSamples(a, b) {
+  const byT = new Map(a.map((x) => [x.t, x]));
+  for (const x of b) byT.set(x.t, { ...byT.get(x.t), ...x });
+  return [...byT.values()].sort((x, y) => x.t - y.t);
+}
+
+/** Sorgu — gün başından beri AUX tüketimi (MWh; analizörün enerji sayacından). */
+export async function fetchAuxEnergyToday({ deviceIds, from, to }) {
+  return auxEnergyFromRows(await fetchAuxRows({ deviceIds, name: "Active Energy Delivered", from, to, points: 288 }));
+}
+
+/** Sorgu — sayaç artışlarının toplamı (MWh). Sayaç sıfırlanırsa o düşüş sayılmaz, sonrası sayılmaya devam eder. */
+export function auxEnergyFromRows(rows) {
+  const byDevice = new Map();
+  for (const row of rows ?? []) {
+    const t = Date.parse(row.timestamp);
+    const value = Number(row.value);
+    if (Number.isNaN(t) || !Number.isFinite(value)) continue;
+    if (!byDevice.has(row.deviceId)) byDevice.set(row.deviceId, []);
+    byDevice.get(row.deviceId).push({ t, value });
+  }
+  if (!byDevice.size) return undefined;
+  let kwh = 0;
+  for (const list of byDevice.values()) {
+    list.sort((a, b) => a.t - b.t);
+    for (let i = 1; i < list.length; i += 1) kwh += Math.max(0, list[i].value - list[i - 1].value);
+  }
+  return kwh / 1000;
+}
+
 /** Sorgu — çiğ satırları 1 m kovalara indirger (saf; test edilebilir). */
 export function aggregatePlantSamples(containers) {
   const buckets = new Map();
@@ -117,7 +174,6 @@ export function aggregatePlantSamples(containers) {
       p: b.p,
       poi: b.p,
       bess: b.p,
-      aux: b.p * 1000,
       hz: b.hzs.length ? b.hzs.reduce((x, y) => x + y, 0) / b.hzs.length : undefined,
       limDis: b.limDis || undefined,
       limChg: -b.limChg || undefined,

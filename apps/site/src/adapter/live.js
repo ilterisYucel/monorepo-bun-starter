@@ -50,6 +50,7 @@ export async function fetchLiveSnapshot({ stationKey } = {}) {
     (topology?.stations ?? []).flatMap((candidate) => [
       ...(candidate.pcs ?? []),
       ...(candidate.mvDeviceId !== undefined ? [candidate.mvDeviceId] : []),
+      ...(candidate.auxDeviceId !== undefined ? [candidate.auxDeviceId] : []),
     ]),
   );
   const stationAlarms = alarmsForStation(alarmsBody?.alarms ?? [], station, {

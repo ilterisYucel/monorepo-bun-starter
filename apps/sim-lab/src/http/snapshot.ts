@@ -19,6 +19,14 @@ const r1 = (v: number): number => Math.round(v * 10) / 10;
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 
+/** PM5340 FLOAT32 (yüksek kelime önce). */
+const float32 = (d: { readHoldingRegister(a: number): number }, addr: number): number => {
+  const b = Buffer.alloc(4);
+  b.writeUInt16BE(d.readHoldingRegister(addr), 0);
+  b.writeUInt16BE(d.readHoldingRegister(addr + 1), 2);
+  return b.readFloatBE(0);
+};
+
 const bits = (words: number[]): string[] =>
   words.flatMap((w, i) => Array.from({ length: 16 }, (_, b) => ((w >> b) & 1 ? `W${i + 1}.b${b} ${FAULT_BITS[i]?.[b] ?? ""}` : "")).filter(Boolean));
 
@@ -113,7 +121,8 @@ export function siteSnapshot(p: Plant, fm: FaultManager, se: ScenarioEngine): un
   const mv = spec.mv.stations.map((st) => {
     const sim = p.legacySim<{ cellPosition(h: string): boolean; earthClosed(h: string): boolean }>(st.id);
     const cells = ["H01", "H02", "H04", "H05"].map((h) => ({ id: h, closed: (() => { try { return sim?.cellPosition(h) ?? true; } catch { return true; } })() }));
-    return { id: st.id, name: st.name ?? st.id, incomer: st.incomer, feeders: st.feeders, cells };
+    const meter = p.legacySim<{ readHoldingRegister(a: number): number }>(`${st.id}-AUX`);
+    return { id: st.id, name: st.name ?? st.id, incomer: st.incomer, feeders: st.feeders, cells, aux: meter ? { key: `${st.id}-AUX`, kw: r1(float32(meter, 3059)), v: r1(float32(meter, 3025)) } : null };
   });
   let emsClients = 0, emsDevices = 0, reqs = 0;
   const devices = [...p.devices.values()].map((d) => {

@@ -2,7 +2,14 @@
 // Görünüm kodu değişmez; `sim.getState()` gerçek telemetriden beslenir.
 // Sağlanamayan değerler boş/undefined kalır (K3: sentetik yok).
 import { fetchLiveSnapshot } from "./live.js";
-import { fetchPlantSamples, fetchEnergyToday, fetchPcsHistory } from "./history.js";
+import {
+  fetchAuxEnergyToday,
+  fetchAuxSamples,
+  fetchEnergyToday,
+  fetchPcsHistory,
+  fetchPlantSamples,
+  mergeSamples,
+} from "./history.js";
 import { attachFaultHistory } from "./snapshot.js";
 import { startProgram, stopProgram, getSiteParams, patchSiteParams } from "./site-params.js";
 import { request } from "./api.js";
@@ -35,7 +42,7 @@ function emptyState(stationName, topo) {
     stationName,
     params: {},
     site: { status: "unknown" },
-    aux: { kW: 0 },
+    aux: {},
     amb: undefined,
     trim: 0,
     station: {},
@@ -76,6 +83,10 @@ function emptyState(stationName, topo) {
     log: [],
   };
 }
+
+/** Sorgu — istasyon AUX güçlerinin toplamı; bir istasyon ölçülemiyorsa toplam da bilinmez. */
+const auxTotalKW = (values) =>
+  values.length && values.every((v) => v !== undefined) ? values.reduce((x, v) => x + v, 0) : undefined;
 
 /** Sorgu — 8 raf iskeleti (veri yokken tablo satırları görünsün; değerler '—'). */
 function skeletonRacks(bus) {
@@ -304,7 +315,6 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
         name: project.name,
         kV: 34.5,
         hz: 50,
-        auxKW: 0,
         bscChg: derived.availableChargeMW ?? 0,
         bscDis: derived.availableDischargeMW ?? 0,
         bscN: units.length * 2,
@@ -339,7 +349,7 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
         feederMW: {},
         iA: {},
         H01: state?.station?.H01,
-        auxKW: 0,
+        auxKW: state?.aux?.kW,
         bscChg: 0,
         bscDis: 0,
         bscN: banks.length,
@@ -738,7 +748,7 @@ export function createLivePlant(config, baseTopology, onRefresh) {
         status: faults > 0 ? "Fault" : derived.ready === true ? "Ready" : "Not ready",
         kV: 34.5,
         hz: 50,
-        auxKW: 0,
+        auxKW: auxTotalKW(refs.map((r) => r.state?.aux?.kW)),
         bscChg: derived.availableChargeMW ?? 0,
         bscDis: derived.availableDischargeMW ?? 0,
         bscN: (refs[0]?.state?.units ?? []).length * 2,
@@ -777,7 +787,7 @@ export function createLivePlant(config, baseTopology, onRefresh) {
           imp: energyRef.imp,
           src: undefined,
           curt: undefined,
-          aux: undefined,
+          aux: energyRef.aux,
         },
         cyc: { rte: null, cur: null, lastChg: null },
         // POI'de lisans gücü (connMW) üst sınırdır.
@@ -791,7 +801,7 @@ export function createLivePlant(config, baseTopology, onRefresh) {
             key: station.topo.id ?? `bess${k + 1}`,
             name: station.topo.station?.name ?? `BESS MV STATION #${k + 1}`,
             faults: (state.faults ?? []).filter((f) => f.state === "active").length,
-            auxKW: 0,
+            auxKW: state.aux?.kW,
             feederMW: state.feederMW ?? {},
             iA: state.station?.iA ?? {},
             us: units.map((u) => ({
@@ -879,6 +889,7 @@ export function createLivePlant(config, baseTopology, onRefresh) {
       }
     }
   };
+  const auxDeviceIds = () => plant.stations.map((st) => st.topo?.auxDeviceId).filter((id) => id !== undefined);
   // Trendler: son 4 saat, 1 dk kovalar (gerçek TimescaleDB sorgusu).
   const refreshHistory = async () => {
     try {
@@ -888,14 +899,12 @@ export function createLivePlant(config, baseTopology, onRefresh) {
       if (!units.length) return;
       const to = new Date();
       const from = new Date(to.getTime() - 4 * 3600 * 1000);
-      const samples = await fetchPlantSamples({
-        fieldId,
-        containerIds: units.map((n) => `container-${n}`),
-        from: from.toISOString(),
-        to: to.toISOString(),
-        points: 240,
-      });
-      if (samples.length) historyRef.hist = samples;
+      const range = { from: from.toISOString(), to: to.toISOString(), points: 240 };
+      const [samples, auxSamples] = await Promise.all([
+        fetchPlantSamples({ fieldId, containerIds: units.map((n) => `container-${n}`), ...range }),
+        fetchAuxSamples({ deviceIds: auxDeviceIds(), ...range }),
+      ]);
+      if (samples.length || auxSamples.length) historyRef.hist = mergeSamples(samples, auxSamples);
     } catch {
       // geçmiş alınamadı — grafik boş kalır, canlı akış sürer
     }
@@ -972,6 +981,7 @@ export function createLivePlant(config, baseTopology, onRefresh) {
       });
       energyRef.exp = e.exp;
       energyRef.imp = e.imp;
+      energyRef.aux = await fetchAuxEnergyToday({ deviceIds: auxDeviceIds(), from: midnight.toISOString(), to: now.toISOString() });
     } catch {
       // sayaç alınamadı — enerji kutuları boş kalır
     }

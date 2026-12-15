@@ -39,6 +39,7 @@ export function siteToTopology(site) {
       containers,
       pcs,
       mvDeviceId: station.id,
+      ...(station.auxAnalyzer === true ? { auxDeviceId: `${station.id}-AUX` } : {}),
     };
   });
   if (stations.length === 0) {

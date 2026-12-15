@@ -94,9 +94,9 @@ export interface SiteSpec {
       incomer: string[];
       feeders: Record<string, number[]>;
       /**
-       * İstasyon AUX analizörü (UC-3, FR-3.2, K6) — opsiyonel; verilmezse/false ise cihaz ÜRETİLMEZ
-       * (mevcut site dosyaları aynen çalışır). true → `<id>-AUX` anahtarlı `energy-analyzer`,
-       * `simOnly: true` etiketiyle (`expandSite`).
+       * İstasyon AUX analizörü (UC-3, FR-3.2) — H02 AUX trafosunun 400 V panosundaki PM5340; opsiyonel; verilmezse/false ise cihaz ÜRETİLMEZ
+       * (mevcut site dosyaları aynen çalışır). true → `<id>-AUX` anahtarlı `energy-analyzer`;
+       * register haritası konteyner PM5340'ı ile aynıdır (`configs/pm5340.json`).
        */
       auxAnalyzer?: boolean;
     }[];
@@ -163,11 +163,6 @@ export interface SiteDevice {
   dcMeterKey?: string;
   /** PCS: besleyen OG istasyonu + hücre. */
   feeder?: { station: string; cell: string };
-  /**
-   * Gerçek register haritası verilmemiş cihaz (K6) — SIM-ONLY etiketi. İstasyon AUX analizörü için
-   * `true` (UC-3, FR-3.2). Alan yoksa cihaz gerçek haritalıdır.
-   */
-  simOnly?: boolean;
 }
 
 export interface SiteModel {
@@ -464,12 +459,12 @@ export function expandSite(spec: SiteSpec, baseDir: string): SiteModel {
   }
   spec.mv.stations.forEach((st, i) => {
     devices.push({ key: st.id, deviceId: st.id, name: st.name ?? st.id, type: "demo-mv-station", scope: "field", port: fb + 200 + i + 1, config: instantiate("demo-mv-station", st.id, st.name ?? st.id, fb + 200 + i + 1), index: i + 1 });
-    // İstasyon AUX analizörü (UC-3, FR-3.2, K6): opsiyonel; gerçek harita yok → SIM-ONLY.
+    // İstasyon AUX analizörü (UC-3, FR-3.2): H02 AUX panosundaki PM5340, opsiyonel.
     if (st.auxAnalyzer === true) {
       const auxId = `${st.id}-AUX`;
       const auxName = `${st.name ?? st.id} AUX Analizörü`;
       const auxPort = fb + STATION_AUX_PORT_OFFSET + i + 1;
-      devices.push({ key: auxId, deviceId: auxId, name: auxName, type: "energy-analyzer", scope: "field", port: auxPort, config: instantiate("energy-analyzer", auxId, auxName, auxPort), index: i + 1, simOnly: true });
+      devices.push({ key: auxId, deviceId: auxId, name: auxName, type: "energy-analyzer", scope: "field", port: auxPort, config: instantiate("energy-analyzer", auxId, auxName, auxPort), index: i + 1 });
     }
   });
 

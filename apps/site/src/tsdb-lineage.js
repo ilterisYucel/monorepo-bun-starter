@@ -45,6 +45,8 @@ export function backendDevice(s) {
     return { id: CONTAINER_CONFIGS[k].id, tier: 'container', db: `container-${m[1]}`, cfg: `${k}.json`, cfgKey: k, poll: CONTAINER_CONFIGS[k].poll };
   }
   if ((m = dev.match(/^HVAC-(\d+)\.(\d+)/))) return { id: `HVAC-${m[2]}`, tier: 'container', db: `container-${m[1]}`, cfg: 'hvac-1.json (template, one entry per unit)', cfgKey: 'hvac-1', poll: CONTAINER_CONFIGS['hvac-1'].poll };
+  if (/^.+-AUX$/.test(dev)) return { id: dev, tier: 'site', db: 'site', cfg: `${dev.toLowerCase()}.json`, poll: 1000 };   // station AUX panel PM5340 (H02)
+  if ((m = dev.match(/^PM5340-(\d+)/))) return { id: 'PM5340-1', tier: 'container', db: `container-${m[1]}`, cfg: 'pm5340-1.json', poll: 1000 };
   if (s.fam && AUX_CFG[s.fam]) { const k = AUX_CFG[s.fam]; return { id: CONTAINER_CONFIGS[k].id, tier: 'container', db: 'container-1', cfg: `${k}.json`, cfgKey: k, poll: CONTAINER_CONFIGS[k].poll }; }
   if (/^MV|^H0\d|RMU|DEMO-MV/.test(dev)) return { id: 'DEMO-MV-1', tier: 'site', db: 'site', cfg: MV_CFG.file, poll: MV_CFG.poll };
   return null;
@@ -53,6 +55,7 @@ export function backendDevice(s) {
 /** Telemetry row(s) the backend writes for this register. */
 function telemetry(s, d) {
   if (s.kind !== 'reg' || s.adec == null || !d) return null;
+  if (s.fam === 'AUXM') return { names: [s.name], table: 'holding', scale: s.scale, unit: s.unit };
   if (s.fam === 'PCS') {
     const t = PCS_TEL[s.adec];
     if (t) return { names: [t[0]], canonical: t[1] || null, deadband: t[2] || null, stale: t[3] || null, table: { H: 'holding', I: 'input', C: 'coil', D: 'discrete input' }[t[4]] };

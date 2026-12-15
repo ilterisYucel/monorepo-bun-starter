@@ -44,7 +44,8 @@
             3,
             4
           ]
-        }
+        },
+        "auxAnalyzer": true
       }
     ]
   },

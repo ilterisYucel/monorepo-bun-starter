@@ -41,7 +41,8 @@
           "H05": [
             2
           ]
-        }
+        },
+        "auxAnalyzer": true
       },
       {
         "id": "DEMO-MV-2",
@@ -55,7 +56,8 @@
           "H05": [
             4
           ]
-        }
+        },
+        "auxAnalyzer": true
       }
     ]
   },

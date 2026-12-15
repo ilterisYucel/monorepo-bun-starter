@@ -339,7 +339,7 @@ export function createSiteMimic(svg, topo, opts = {}) {
     fl('flInc', poi);
     if (el('auxTxt')) {
       const a = state.aux ?? {}, on = E.aux && a.live !== false;
-      el('auxTxt').textContent = on ? `${fmt(a.kW ?? 0, 1)} kW` : 'NO SUPPLY';
+      el('auxTxt').textContent = !on ? 'NO SUPPLY' : Number.isFinite(a.kW) ? `${fmt(a.kW, 1)} kW` : '—';
       ['atr1', 'atr2', 'stH02lv'].forEach(k => live(k, on));
       el('flAux').setAttribute('class', 'nm-fl' + (on && (a.kW ?? 0) > 0.5 ? ' nm-on nm-aux' : ''));
     }

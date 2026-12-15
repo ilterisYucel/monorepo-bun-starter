@@ -649,6 +649,12 @@ export class Plant {
     return st.incomer.every((h) => this.cellClosed(sim, h));
   }
 
+  /** AUX trafosunu besleyen H02 hücresi kapalı mı; istasyon cihazı yoksa kapalı sayılır. */
+  private auxCellClosed(stationId: string): boolean {
+    const sim = this.legacySim<DemoMvStationSimulator>(stationId);
+    return sim === undefined || this.cellClosed(sim, "H02");
+  }
+
   private cellClosed(sim: DemoMvStationSimulator, cell: string): boolean {
     try {
       return sim.cellPosition(cell as never);
@@ -657,10 +663,10 @@ export class Plant {
     }
   }
 
-  /** Konteynerin AUX beslemesi var mı — besleyen dal (gelen + fider hücresi) enerjili; fidersiz konteyner enerjili (K8). */
+  /** Konteynerin AUX beslemesi var mı — besleyen dal (gelen + fider hücresi) enerjili ve AUX trafosu hücresi H02 kapalı; fidersiz konteyner enerjili (K8, K10). */
   private auxEnergized(container: number): boolean {
     const feeder = this.strings.find((s) => s.container === container && s.feeder)?.feeder;
-    return feeder === undefined || this.branchEnergized(feeder.station, feeder.cell);
+    return feeder === undefined || (this.branchEnergized(feeder.station, feeder.cell) && this.auxCellClosed(feeder.station));
   }
 
   /** Port çağrısı — beklenmeyen hata tick'i durdurmaz; mesaj başına bir kez olay günlüğüne yazılır (SPEC §7). */
@@ -685,7 +691,10 @@ export class Plant {
   private publishFieldLayer(): void {
     const publish = (name: string, value: unknown, source: string): void => this.pipes.publish({ name, value, tick: this.simT, source });
     publish(AUX_SIGNAL.gridHz, this.grid.hz, "grid");
-    for (const st of this.spec.mv.stations) publish(AUX_SIGNAL.stationIncomer(st.id), this.incomerClosed(st.id), st.id);
+    for (const st of this.spec.mv.stations) {
+      publish(AUX_SIGNAL.stationIncomer(st.id), this.incomerClosed(st.id), st.id);
+      publish(AUX_SIGNAL.stationAuxCell(st.id), this.auxCellClosed(st.id), st.id);
+    }
     for (const s of this.strings) {
       if (!s.pcs || !s.pcsKey) continue;
       publish(AUX_SIGNAL.pcsPAc(s.pcsKey), s.pcs.pAc, s.pcsKey);

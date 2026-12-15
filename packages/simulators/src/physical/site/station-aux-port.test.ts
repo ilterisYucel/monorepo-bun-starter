@@ -66,6 +66,14 @@ describe("StationAuxPort (birim)", () => {
     expect(m.currentA).toBe(0);
   });
 
+  it("AK-3.3: H02 (AUX trafosu hücresi) açıkken P, Q, V, I = 0", () => {
+    const pipes = new PipeSet();
+    publish(pipes, auxSignals(3.0, { [AUX_SIGNAL.stationAuxCell("DEMO-MV-1")]: false }));
+    const meter = fakeMeter();
+    new StationAuxPort(pipes, CONFIG).apply(meter, 0);
+    expect(written(meter)).toMatchObject({ activePowerKw: 0, reactivePowerKvar: 0, voltageLL: 0, currentA: 0 });
+  });
+
   it("AK-3.1 (kontrol): hiç sinyal yoksa analizöre dokunulmaz", () => {
     const meter = fakeMeter();
     new StationAuxPort(new PipeSet(), CONFIG).apply(meter, 0);
@@ -80,19 +88,19 @@ describe("Site JSON → istasyon AUX cihazı (expandSite)", () => {
     return expandSite(spec, repoRoot).devices.map((d) => d.key);
   };
 
-  it("AK-3.2: istasyon AUX açıkken cihaz listede SIM-ONLY etiketiyle yer alır", () => {
+  it("AK-3.2: istasyon AUX açıkken cihaz listede PM5340 haritasıyla yer alır", () => {
     const model = expandSite(buildSpec({ stationAux: true }), repoRoot);
     const dev = model.devices.find((d) => d.key === "DEMO-MV-1-AUX");
     expect(dev, "DEMO-MV-1-AUX cihazı").toBeDefined();
     expect(dev!.type).toBe("energy-analyzer");
-    expect(dev!.simOnly, "SIM-ONLY etiketi (K6)").toBe(true);
+    const container = model.devices.find((d) => d.key === "C1.PM5340-1");
+    expect(dev!.config.telemetry, "konteyner PM5340 ile aynı register listesi").toEqual(container!.config.telemetry);
   });
 
   it("AK-3.2: istasyon AUX kapalı/verilmemişken cihaz yoktur ve mevcut site aynen kalır", () => {
     const none = keysOf(undefined);
     expect(none).not.toContain("DEMO-MV-1-AUX");
     expect(keysOf(false)).toEqual(none);
-    expect(expandSite(buildSpec(), repoRoot).devices.some((d) => d.simOnly === true), "SIM-ONLY cihaz yok").toBe(false);
   });
 });
 
@@ -120,5 +128,43 @@ describe("Plant → StationAuxPort → istasyon AUX analizörü (entegrasyon)", 
     for (const [name, addr] of Object.entries({ p: 3059, q: 3067, vll: 3025, i: 3009 })) {
       expect(readFloat(auxMeter(p), addr), `istasyon AUX ${name}`).toBe(0);
     }
+  }, 180_000);
+
+  it("AK-3.3: H02 açılınca istasyon analizörü sıfırlanır, kapanınca yük geri gelir", () => {
+    const p = nine();
+    run(p, 20);
+    const mv = p.legacySim<DemoMvStationSimulator>("DEMO-MV-1")!;
+    mv.writeCoil(MV_COILS.H02_OPEN, true);
+    run(p, 5);
+    for (const addr of [3059, 3067, 3025, 3009]) expect(readFloat(auxMeter(p), addr), `register ${addr}`).toBe(0);
+    mv.writeCoil(MV_COILS.H02_CLOSE, true);
+    run(p, 5);
+    expect(readFloat(auxMeter(p), 3059)).toBeGreaterThan(5);
+  }, 180_000);
+
+  it("talep piki mock 85 kW'tan değil gerçek yükten başlar; dengeli yükte dengesizlik %0", () => {
+    const p = nine();
+    run(p, 20);
+    const kw = readFloat(auxMeter(p), 3059);
+    expect(readFloat(auxMeter(p), 3769), "Peak Demand Power").toBeLessThan(kw * 1.3);
+    expect(readFloat(auxMeter(p), 3017), "Current Unbalance Worst").toBeCloseTo(0, 3);
+  }, 180_000);
+
+  it("AK-1.3 / K10: H02 açılınca konteyner PM5340'ları sıfırlanır ve HVAC'lar Fault olur; kapanınca besleme döner", () => {
+    const p = nine();
+    for (const h of p.hvacs.values()) h.remoteOn = true; // kapalı klima Fault vermez
+    run(p, 20);
+    const meter = (c: string) => p.legacySim<EnergyAnalyzerSimulator>(`${c}.PM5340-1`)!;
+    const hvacs = [...p.hvacs.values()];
+    const mv = p.legacySim<DemoMvStationSimulator>("DEMO-MV-1")!;
+    expect(hvacs.every((h) => h.status !== 3), "ön koşul: HVAC arızasız").toBe(true);
+    mv.writeCoil(MV_COILS.H02_OPEN, true);
+    run(p, 10);
+    for (const c of ["C1", "C9"]) for (const addr of [3059, 3025]) expect(readFloat(meter(c), addr), `${c} register ${addr}`).toBe(0);
+    expect(hvacs.every((h) => h.status === 3), "tüm HVAC'lar Fault").toBe(true);
+    mv.writeCoil(MV_COILS.H02_CLOSE, true);
+    run(p, 10);
+    expect(readFloat(meter("C1"), 3059)).toBeGreaterThan(1);
+    expect(hvacs.every((h) => h.status !== 3), "HVAC'lar geri geldi").toBe(true);
   }, 180_000);
 });

@@ -9,10 +9,12 @@
  * line start for power flowing to the grid (export / generation) and away from it for power taken from the grid (charging).
  */
 import { createTrendChart } from '../src/charts.js';
+import { SITE_TOPOLOGY } from '../src/topology.js';
 import { SOURCE_TYPES, COLLECTOR_LIMIT_MW } from '../src/projects.js';
 import { icon } from '../src/icons.js';
 import * as RS from '../src/regsrc.js';
 
+const topoAux = () => SITE_TOPOLOGY.auxDeviceId;
 /** Source of each plant-level value (register mode). */
 function plantSrc(l, ps) {
   const T = SOURCE_TYPES[ps.layout.src.type], inv = `${T.short} ${T.unit ? T.unit.toLowerCase() + 's' : 'units'} ${T.prefix ?? ''}-01…${String(ps.layout.src.units).padStart(2, '0')}`, n = ps.stations[0].first;
@@ -26,7 +28,7 @@ function plantSrc(l, ps) {
     'Chargeable now': RS.calc('Σ BSC charge power limit (30063) over every container BSC', [RS.bsc(n, 'A', 'bank.chgLimit')]),
     'Dischargeable now': RS.calc('Σ BSC discharge power limit (30065) over every container BSC', [RS.bsc(n, 'A', 'bank.disLimit')]),
     'RTE · last cycle': RS.calc('Σ H03 export of the last discharge ÷ Σ H03 import of the charge before it', [RS.nomap('H03 metering · energy meter', 'active energy export / import')]),
-    'AUX energy today': RS.calc('H02 AUX TR energy analyzer · import energy register, daily delta', [RS.nomap('H02 · AUX TR 400 kVA energy analyzer', 'active energy import, active power')]),
+    'AUX energy today': RS.calc('H02 AUX TR energy analyzer · energy register, increase since midnight', [RS.stationAux(topoAux(), 'active_energy_delivered')]),
     Output: RS.nomap(inv, 'Σ active power of the station'), Irradiance: RS.nomap('PV weather station / pyranometer', 'plane-of-array irradiance, module temperature'), Wind: RS.nomap('WTG controller', 'wind speed'), Flow: RS.nomap('Hydro controller', 'flow'),
     'Energy today': RS.nomap(inv, 'daily energy'), 'Units running': RS.nomap(inv, 'operating state'),
   };
@@ -207,7 +209,7 @@ export function createPlantView({ $ }) {
     txt('poQ02b', `${f(ps.poi, 2)} MW · ${f(ps.hz || 50, 2)} Hz · PF ${f(Math.abs(ps.poi) > 0.3 ? Math.abs(ps.poi) / Math.hypot(ps.poi, ps.q) : 1, 2)}`);
     if (solo) {
       const st = ps.stations[activeK] ?? ps.stations[0];
-      txt('poAux', `${f(st.auxKW, 1)} kW · ${f(amps(st.auxKW / 1000, 0.4), 0)} A at 400 V`);
+      txt('poAux', `${f(st.auxKW, 1)} kW · PM5340`);
       ['A', 'B'].forEach(k => { const p = st.feederMW[k] ?? 0; txt(`poF_fd${k}`, `${f(p, 2)} MW · ${f(st.iA[k === 'A' ? 'H04' : 'H05'] ?? amps(p, kv), 0)} A`); flow(`poLn_fd${k}`, p); const hl = el(`poLnH_fd${k}`); if (hl) hl.setAttribute('class', `po-ln ${Math.abs(p) > 0.05 ? 'lit ' + dirCls(p) : ''}`); });
       st.us.forEach(u => {
         const sev = u.fault ? 'alarm' : MODE_SEV[u.mode] ?? '';
@@ -293,7 +295,7 @@ export function createPlantView({ $ }) {
   /** Small trends under the plant power chart (last 6 h, same window): H03 frequency, AUX load. */
   const MINIS = [
     { k: 'hz', l: 'Grid frequency · H03', u: 'Hz', d: 3, cls: 'c-sp', src: 'H03 metering', fix: null, band: [49.8, 50.2] },
-    { k: 'aux', l: 'AUX load · H02 AUX TR', u: 'kW', d: 1, cls: 'c-pow', src: 'H02 AUX TR energy analyzer', fix: null },
+    { k: 'aux', l: 'AUX load · H02 AUX TR', u: 'kW', d: 1, cls: 'c-pow', src: 'Σ H02 AUX TR energy analyzers (PM5340 Active Power Total)', fix: null },
   ];
   function renderMinis(ps, t0) {
     const box = $('poMinis'); if (!box) return;

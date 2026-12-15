@@ -32,9 +32,11 @@ review_date: 2026-11-24
 | K3 | Kolaylık simülatörlerine ve `uyumlu` profilin "anında uygula" sözleşmesine dokunulmaz (Birleştirme K3, Simulators K12) | Mevcut entegrasyon testleri regresyonsuz |
 | K4 | Yeni cihazlar arası etkiler pipe/port sinyali olarak eklenir; hesap tüketici port'ta yaşar, pipe karar vermez | `Plant#physics` yeni hardcode kuplaj almaz |
 | K5 | PCS işareti: şarj negatif, deşarj pozitif (Simulators K9); Plant içinde `iReq` + = şarj (mevcut) | H03 hesabı bu işarete göre |
-| K6 | Gerçek register haritası verilmemiş yeni ölçümler (H03 sayaç, istasyon AUX analizörü) **SIM-ONLY** işaretlenir; gerçek cihaz adresi uydurulmaz | Harita gelince yalnız harita dosyası değişir |
+| K6 | Gerçek register haritası verilmemiş yeni ölçümler (H03 sayaç) **SIM-ONLY** işaretlenir; gerçek cihaz adresi uydurulmaz | Harita gelince yalnız harita dosyası değişir |
 | K7 | Kalibrasyon değerleri site JSON'da (veya adlandırılmış model sabitinde) kaynak notuyla tutulur | Kod içinde sihirli sayı yok |
-| K8 | AUX hesabı sinyal tabanlıdır: AUX beslemesi yoksa (`aux.<konteyner>.energized=false`) PM5340 sıfırlanır ve HVAC'lar besleme kaybına düşer | İstasyon H02 / dal kesintisi AUX'u da keser |
+| K8 | AUX hesabı sinyal tabanlıdır: AUX beslemesi yoksa (`aux.<konteyner>.energized=false`) PM5340 sıfırlanır ve HVAC'lar besleme kaybına düşer | Giriş (H01), AUX trafosu hücresi (H02, K10) veya dal (H04/H05) açılınca konteyner AUX'u kesilir |
+| K9 | (2026-12-15, kullanıcı) H02 AUX trafosunun (400 kVA) 400 V panosundaki enerji analizörü **Schneider PM5340**'tır; register haritası konteyner PM5340'ı ile aynıdır (`configs/pm5340.json`) | `<istasyon>-AUX` cihazı, port `fieldPortBase + 260 + n`; K6 bu cihaz için geçersiz; PMS istasyon AUX değerlerini yalnız bu cihazdan okur |
+| K10 | (2026-12-15, kullanıcı) Konteyner AUX'u H02 AUX trafosu panosundan beslenir: H02 açılınca istasyondaki tüm konteynerlerin AUX beslemesi kesilir | Konteyner PM5340 = 0, HVAC Fault; H02 açan izolasyon/bakım operasyonlarında klimalar da durur |
 
 ## 3. Mevcut Durum / Kök Nedenler
 
@@ -100,7 +102,7 @@ Plant#physics (tick)
 
 1. **AK-1.1 — GIVEN** 8 HVAC soğutmada, PCS tam güçte **WHEN** AUX hesaplanır **THEN** toplam, bileşen toplamına ± %5 eşittir
 2. **AK-1.2 — GIVEN** aux sinyalleri yayında **WHEN** PM5340 3059 okunur **THEN** değer AUX toplamına ± %5 eşittir; **GIVEN** sinyal yok **THEN** PM5340 mevcut mock değerini korur
-3. **AK-1.3 — GIVEN** konteyner AUX enerjisiz **WHEN** PM5340 ve HVAC okunur **THEN** PM5340 değerleri 0, HVAC 0x1000 = 3
+3. **AK-1.3 — GIVEN** konteyner AUX enerjisiz (H02 açık dahil) **WHEN** PM5340 ve HVAC okunur **THEN** PM5340 değerleri 0, HVAC 0x1000 = 3
 4. **AK-1.4 — GIVEN** CP-IO DI0 = 1 **WHEN** AUX hesaplanır **THEN** toplam aydınlatma 0,15 kW kadar artar
 
 **Kabul Kriterleri:**
@@ -198,38 +200,38 @@ Plant#physics (tick)
 **Status:** ✅ Approved (2026-11-24)
 
 **Kapsam:**
-- dahil: istasyon başına bir `energy-analyzer` örneği; `StationAuxPort` — P = Σ konteyner AUX + 2,4 kW; Q, V, I, PF, Hz, enerji; SIM-ONLY harita (K6)
-- hariç: gerçek harita (M4 tanımsız); AUX trafosu kapasite sınırı (400 kVA varsayım, hesapta sınır yok)
+- dahil: istasyon başına bir `energy-analyzer` örneği; `StationAuxPort` — P = Σ konteyner AUX + 2,4 kW; Q, V, I, PF, Hz, enerji; PM5340 haritası (K9); EMS config üretimi (`<istasyon>-aux.json`) ve topolojide `auxDeviceId`
+- hariç: AUX trafosu kapasite sınırı (400 kVA varsayım, hesapta sınır yok)
 
 **Akış:**
 1. UC-1'in `aux.Cn.kw` sinyalleri istasyon bazında toplanır.
-2. `StationAuxPort` istasyon analizörüne ölçüm yazar; istasyon giriş hücresi açıkken 0.
+2. `StationAuxPort` istasyon analizörüne ölçüm yazar; istasyon giriş hücresi (H01) veya AUX trafosu hücresi (H02) açıkken 0.
 
 **Gereksinimler (FR-x):**
 
 | Kod | Gereksinim | Eşleşme |
 |:----|:-----------|:--------|
 | FR-3.1 | System MUST istasyon AUX gücünü Σ konteyner AUX + 2,4 kW olarak hesaplamak | AK-3.1 |
-| FR-3.2 | System MUST istasyon AUX analizörünü site JSON'da opsiyonel cihaz olarak üretmek ve SIM-ONLY etiketlemek | AK-3.2 |
-| FR-3.3 | System MUST giriş hücresi (H01/H02) açıkken tüm istasyon AUX değerlerini 0 yapmak | AK-3.3 |
+| FR-3.2 | System MUST istasyon AUX analizörünü site JSON'da opsiyonel cihaz olarak, PM5340 haritasıyla üretmek | AK-3.2 |
+| FR-3.3 | System MUST giriş hücresi (H01) veya AUX hücresi (H02) açıkken tüm istasyon AUX değerlerini 0 yapmak | AK-3.3 |
 
 **Kabul Senaryoları (GWT):**
 
 1. **AK-3.1 — GIVEN** 9 konteyner AUX yükü **WHEN** istasyon analizörü okunur **THEN** P = Σ AUX + 2,4 kW ± %2
-2. **AK-3.2 — GIVEN** site JSON'da istasyon AUX açık **WHEN** site üretilir **THEN** cihaz listede SIM-ONLY etiketiyle yer alır; kapalıyken yoktur
-3. **AK-3.3 — GIVEN** H01 açık **WHEN** analizör okunur **THEN** P, Q, V, I = 0
+2. **AK-3.2 — GIVEN** site JSON'da istasyon AUX açık **WHEN** site üretilir **THEN** cihaz listede konteyner PM5340'ı ile aynı register listesiyle yer alır; kapalıyken yoktur
+3. **AK-3.3 — GIVEN** H01 veya H02 açık **WHEN** analizör okunur **THEN** P, Q, V, I = 0; H02 kapanınca yük geri gelir
 
 **Kabul Kriterleri:**
 
 | Kod | Kriter | Kanıt | Durum |
 |:----|:-------|:------|:------|
-| AK-3.1 | Σ AUX + 2,4 kW | unit | ⬜ |
-| AK-3.2 | Opsiyonel cihaz, SIM-ONLY | unit | ⬜ |
-| AK-3.3 | Giriş açıkken sıfır | unit | ⬜ |
+| AK-3.1 | Σ AUX + 2,4 kW | unit | ✅ |
+| AK-3.2 | Opsiyonel cihaz, PM5340 haritası | unit | ✅ |
+| AK-3.3 | H01 veya H02 açıkken sıfır | unit | ✅ |
 
 **T Görev Listesi:**
-- [ ] T-6: site JSON şeması + istasyon AUX cihazı + `StationAuxPort`
-- [ ] T-7: UC-3 testleri (AK-3.1..3.3)
+- [x] T-6: site JSON şeması + istasyon AUX cihazı + `StationAuxPort`
+- [x] T-7: UC-3 testleri (AK-3.1..3.3)
 
 **Edge Cases:**
 
@@ -244,6 +246,8 @@ Plant#physics (tick)
 |:------|:-----------------|
 | `packages/simulators/src/physical/site/site-config.ts` | istasyon AUX seçeneği |
 | `packages/simulators/src/physical/site/aux-ports.ts` | `StationAuxPort` |
+| `packages/simulators/src/physical/site/ems-export.ts` | `<istasyon>-aux.json`, topolojide `auxDeviceId` |
+| `apps/site/src/adapter/snapshot.js` | `buildStationAux` — PMS istasyon AUX durumu |
 | `apps/sim-lab/sites/gd1.site.json` | opsiyonel alan (onayla) |
 
 ### 6.4 UC-4 — FSS → Kontrol Paneli Bağı ve H₂ Rampası
@@ -446,6 +450,7 @@ Plant#physics (tick)
 | A1 | HVAC soğutma kapasitesi/ısıtıcı gücü üretici datasheet doğrulaması (V-7) | Açık — site JSON'da kaynak notlu 10,2 kW |
 | A2 | Hava ısıl kapasitesi (V-8) | Açık — mevcut 380 kJ/K/zon kalır |
 | A3 | Konteyner RMU (H02/topraklama) register haritası | İleri iş — harita yok |
+| A6 | H02 açılınca konteyner AUX beslemesi (HVAC, PM5340) de kesilsin mi? İzolasyon/bakım operasyonları H02'yi açıyor | Kapalı (2026-12-15): evet, kesilir (K10) |
 | A4 | `apps/sim-lab/sites/gd1.site.json` yeni alanlarla güncellensin mi | Kapalı (2026-11-24): güncellenmez; test için ayrı site fixture kullanılır |
 | A5 | UC-6 testlerinden biri kırmızı çıkarsa model düzeltmesi | Ayrı SPEC revizyonu + onay |
 

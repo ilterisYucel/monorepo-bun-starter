@@ -27,6 +27,8 @@ export interface FieldTopologyStation {
   pcs: string[];
   /** İstasyonun MV simülatörü. */
   mvDeviceId: string;
+  /** H02 AUX trafosu panosundaki enerji analizörü (PM5340); sahada yoksa alan yoktur. */
+  auxDeviceId?: string;
 }
 
 /** Saha topolojisi dosyası/yanıtı. */

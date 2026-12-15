@@ -78,8 +78,10 @@ export function hvac(n, idx, id) {
 /** Auxiliary container device (IMD, AUX analyzer, DC meter, DC switch, control-panel I/O) – backend config telemetry. */
 export function aux(fam, devId, id) {
   const r = X[id]; if (!r) return model(id);
-  return reg('reg', devId, r, { fam, more: { role: META[fam]?.role } });
+  return reg('reg', devId, r, { fam, more: { role: /-AUX$/.test(devId) ? 'Station AUX panel incomer – 400 V side of the H02 AUX transformer' : META[fam]?.role } });
 }
+/** Station AUX analyzer (PM5340 on the LV panel behind H02); `devId` comes from the field topology. */
+export const stationAux = (devId, id) => (devId ? aux('AUXM', devId, `auxm.${id}`) : nomap('AUX panel energy analyzer', 'no analyzer in the field topology'));
 /** Register given by address (HVAC cards use the MC90 address). */
 export const raw = (devId, addr, name, fc = 3) => {
   const r = devId.startsWith('HVAC') ? H_BY_ADDR[String(addr).toLowerCase()] : null;
