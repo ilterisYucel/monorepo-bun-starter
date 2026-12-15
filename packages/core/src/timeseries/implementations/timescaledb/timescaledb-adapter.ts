@@ -39,6 +39,7 @@ export class TimescaleDBAdapter implements ITimeseriesDatabase {
     this.config = config;
     // Pool testler için enjekte edilebilir (Grafana datasource plugin'lerindeki
     // origin kuralı: bucket ızgarası sorgunun `from` zamanına hizalanır)
+    const created = pool === undefined;
     this.pool =
       pool ??
       new Pool({
@@ -53,6 +54,16 @@ export class TimescaleDBAdapter implements ITimeseriesDatabase {
         idleTimeoutMillis: config.idleTimeoutMs,
         connectionTimeoutMillis: config.connectionTimeoutMs,
       });
+    if (created) {
+      // Boşta bekleyen bağlantı PG tarafından kesilirse (57P01 admin_shutdown,
+      // DB restart) Pool 'error' olayı yayar; dinleyici yoksa süreç çöker.
+      this.pool.on("error", (error: Error) => {
+        console.error(
+          "[TimescaleDB] Havuz baglanti hatasi:",
+          error.message,
+        );
+      });
+    }
   }
 
   private getTableName(deviceId: string): string {

@@ -8,6 +8,7 @@ import type {
   IManagementExtension,
   ManagementHost,
   ManagementTier,
+  MarketSeriesReader,
   SnapshotReader,
 } from "@gd-monorepo/management-runtime";
 import { MemoryDerivedValueStore } from "@gd-monorepo/management-runtime";
@@ -55,6 +56,8 @@ export interface ManagementRuntimeConfig {
   paramsProvider?: () => Promise<Record<string, unknown> | undefined>;
   /** Ek snapshot (ör. hub cache'inden container satırları) — birleştirilir. */
   extraSnapshot?: ExtraSnapshot;
+  /** Piyasa serisi okuyucu (EPİAŞ PTF/SMF) — yoksa boş dizi döner. */
+  market?: MarketSeriesReader;
   params?: Readonly<Record<string, unknown>>;
   logger?: ManagementHost["logger"];
   now?: () => number;
@@ -89,6 +92,7 @@ export class ManagementRuntime {
   private readonly derived: DerivedValueStore;
   private readonly fieldId: string;
   private readonly paramsProvider: (() => Promise<Record<string, unknown> | undefined>) | undefined;
+  private readonly market: MarketSeriesReader | undefined;
   private readonly extraSnapshot: ExtraSnapshot | undefined;
   private currentParams: Readonly<Record<string, unknown>>;
   private readonly logger: ManagementHost["logger"];
@@ -104,6 +108,7 @@ export class ManagementRuntime {
     this.derived = config.derived ?? new MemoryDerivedValueStore();
     this.fieldId = config.fieldId ?? "default";
     this.paramsProvider = config.paramsProvider;
+    this.market = config.market;
     this.extraSnapshot = config.extraSnapshot;
     this.currentParams = config.params ?? {};
     this.logger = config.logger ?? noopLogger;
@@ -248,6 +253,10 @@ export class ManagementRuntime {
         get: (stationKey) => this.derived.get(this.fieldId, stationKey),
       },
       params: this.currentParams,
+      market: {
+        series: (name, from, to) =>
+          this.market !== undefined ? this.market.series(name, from, to) : Promise.resolve([]),
+      },
       logger: this.logger,
     };
   }

@@ -65,6 +65,8 @@ export async function main() {
   const hubConsumerClient = c.hubConsumerClient as any;
   const tierLifecycles = buildTierLifecycles(tier, {
     ...(c.containerProxy ? { containerProxy: c.containerProxy as any } : {}),
+    ...(c.autonomousPuller ? { autonomousPuller: c.autonomousPuller as any } : {}),
+    ...(c.autonomousAlarmPuller ? { autonomousAlarmPuller: c.autonomousAlarmPuller as any } : {}),
     ...(c.fieldEventCollector
       ? { fieldEventCollector: c.fieldEventCollector as any }
       : {}),
@@ -100,6 +102,21 @@ export async function main() {
     fieldContainers: c.fieldContainers as any,
     containerTelemetry: c.containerTelemetry as any,
     fieldEventCollector: c.fieldEventCollector as any,
+    ...(c.containerAlarmMirror
+      ? {
+          containerAlarms: () =>
+            (c.containerAlarmMirror as any).snapshot().map((alarm: any) => ({
+              deviceId: alarm.compositeId,
+              alarmName: alarm.alarmName,
+              severity: alarm.severity ?? "warning",
+              active: alarm.active,
+              ...(alarm.startedAt !== undefined ? { startedAt: alarm.startedAt } : {}),
+              ...(alarm.endedAt !== undefined ? { endedAt: alarm.endedAt } : {}),
+              resolved: !alarm.active,
+              lastChangedAt: alarm.endedAt ?? alarm.startedAt ?? new Date().toISOString(),
+            })),
+        }
+      : {}),
     maneuverRegistry: c.maneuverRegistry as any,
     maneuverExecutor: c.maneuverExecutor as any,
     operationRunStore: c.operationRunStore as any,

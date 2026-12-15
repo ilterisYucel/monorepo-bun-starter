@@ -17,7 +17,7 @@
  * Power flow: animated strokes follow the real path battery → DC → PCS → 690 V → TR → RMU → feeder → MV bus → H01 → POI.
  * Discharge runs towards the grid, charge runs towards the batteries (and uses a different colour).
  */
-import { listUnits } from './topology.js';
+import { listUnits, pcsLabel, trText } from './topology.js';
 
 const W = 1240, H = 950;
 
@@ -64,13 +64,13 @@ export function bankSeverity(b, L) {
   return null;
 }
 export const rackSeverity = (t, L) => (t > L.tempMax ? 'alarm' : t < L.tempMin ? 'cold' : null);
-export const PCS_TEXT = { dis: 'DISCHARGE', chg: 'CHARGE', stby: 'STANDBY', rest: 'REST', fault: 'FAULT', off: 'OFF' };
+export const PCS_TEXT = { dis: 'DISCHARGE', chg: 'CHARGE', stby: 'STANDBY', rest: 'REST', fault: 'FAULT', off: 'OFF', stop: 'STOPPED' };
 export const POS_TEXT = { closed: 'Closed', open: 'Open', tripped: 'Tripped' };
 
 export function defaultUnitStatus(u, L) {
   if (u.rmu.H02 !== 'closed' && u.rmu.es) return { text: 'MAINTENANCE · EARTHED', sev: 'maint' };
   const f = u.pcs.find(p => p.state === 'fault');
-  if (f) return { text: `PCS-${u.n}${f.id} FAULT`, sev: 'alarm' };
+  if (f) return { text: `${f.kind === 'pe-bci' ? `PCS-${2 * u.n - 1}` : `PCS-${u.n}${f.id}`} FAULT`, sev: 'alarm' };
   const sv = u.banks.map(b => bankSeverity(b, L));
   if (sv.includes('alarm')) return { text: `TEMP HIGH · ${fmt(Math.max(...u.banks.map(b => b.tmax)))} °C`, sev: 'alarm' };
   if (sv.includes('cold')) return { text: `TEMP LOW · ${fmt(Math.min(...u.banks.map(b => b.tmin ?? b.tmax)))} °C`, sev: 'cold' };
@@ -87,7 +87,7 @@ export const tempFill = (t, L = { tempMin: 19, tempMax: 25 }) =>
   t > L.tempMax ? `rgba(var(--nm-hot-rgb),${(0.3 + clamp((t - L.tempMax) / 6, 0, 1) * 0.55).toFixed(3)})`
   : t < L.tempMin ? `rgba(var(--nm-cold-rgb),${(0.3 + clamp((L.tempMin - t) / 5, 0, 1) * 0.55).toFixed(3)})`
   : 'rgba(var(--nm-mid-rgb),0.16)';
-const signedPcs = p => (p.state === 'dis' ? p.pMW : p.state === 'chg' ? -p.pMW : 0);
+const signedPcs = p => (p.state === 'dis' ? Math.abs(p.pMW) : p.state === 'chg' ? -Math.abs(p.pMW) : 0);   // the live adapter delivers a signed pMW, the simulator an absolute one
 
 /* ───────── SVG primitives ───────── */
 const X = (s, x) => (s === 'L' ? x : W - x);
@@ -172,6 +172,23 @@ function buildStation(topo, p) {
   return h;
 }
 
+/** One PE PCSK 4390 per container: DC input 1 ← BUS#1 (A), DC input 2 ← BUS#2 (B), one 690 V output → two-winding transformer. */
+function buildPeBlock(U, u, p, { s, n, top, m, yA, yB }) {
+  const k = `${p}${n}P`, px = RX(s, 318, 108), py = top + 20, inX = s === 'L' ? px + 5 : px + 103, inA = s === 'L' ? 'start' : 'end';
+  let h = `<g id="${k}pc" class="nm-pcs" data-target="u${n}:pcs:A"><rect class="nm-pcsbox" x="${px}" y="${py}" width="108" height="96" rx="2"/>`;
+  h += `<text class="nm-t8" x="${px + 54}" y="${py + 11}" text-anchor="middle">${pcsLabel(U, n)} · PE ${U.pcsKVA} kVA</text>`;
+  [[yA, 'DC1'], [yB, 'DC2']].forEach(([y, l], i) => { h += `<text class="nm-t8" x="${inX}" y="${y + (i ? 1 : 4)}" text-anchor="${inA}">${l} <tspan class="nm-tvm" id="${k}i${i}"></tspan></text>`; });
+  h += `<rect class="nm-isym" x="${px + 5}" y="${m - 12}" width="24" height="24"/><line class="nm-isym" x1="${px + 5}" y1="${m + 12}" x2="${px + 29}" y2="${m - 12}"/>`;
+  h += `<text class="nm-t8" x="${px + 8}" y="${m - 3}" style="font-size:8px">=</text><text class="nm-t8" x="${px + 20}" y="${m + 10}" style="font-size:9px">~</text>`;
+  h += `<text class="nm-tst" id="${k}ps" x="${px + 35}" y="${m - 1}"></text><text class="nm-tv" id="${k}pp" x="${px + 35}" y="${m + 12}"></text>`;
+  h += `<text class="nm-tvm" id="${k}pt" x="${px + 54}" y="${py + 92}" text-anchor="middle"></text></g>`;
+  h += seg(`${p}la${n}`, X(s, 426), m, X(s, 455), m) + flow(`${k}flAc`, `M${X(s, 426)} ${m}H${X(s, 455)}`);
+  h += `<text class="nm-t8" x="${X(s, 440)}" y="${m + 14}" text-anchor="middle">${U.lvLabel}</text>`;
+  h += `<circle class="nm-trc" id="${p}tr1${n}" cx="${X(s, 465)}" cy="${m}" r="10"/><circle class="nm-trc" id="${p}tr2${n}" cx="${X(s, 479)}" cy="${m}" r="10"/>`;
+  h += `<text class="nm-t8" x="${X(s, 472)}" y="${m - 27}" text-anchor="middle">TR</text><text class="nm-t8" x="${X(s, 472)}" y="${m - 17}" text-anchor="middle">${trText(U)}</text>`;
+  return h;
+}
+
 function buildUnit(topo, u, p) {
   const s = u.side, n = u.n, U = topo.unit;
   const top = 294 + u.row * 130, m = top + 68, yA = top + 42, yB = top + 94;
@@ -193,11 +210,13 @@ function buildUnit(topo, u, p) {
     h += `<rect class="nm-bo" id="${k}bo" x="${cx0 + 2}" y="${hy + 2}" width="256" height="46" rx="1"/></g>`;
   });
   h += `<line class="nm-div" x1="${cx0}" y1="${top + 68}" x2="${cx0 + 260}" y2="${top + 68}"/>`;
+  const onePcs = U.pcsPerUnit === 1;             // PE PCSK 4390: one PCS with two DC inputs
   U.banks.forEach((b, i) => {
     const y = i ? yB : yA, k = `${p}${n}${b}`;
     h += seg(`${k}dc1`, X(s, 280), y, X(s, 289), y, 'nm-live') + seg(`${k}dc2`, X(s, 309), y, X(s, 318), y) + cbH(`${k}qf`, X(s, 299), y);
     h += `<text class="nm-t8" x="${X(s, 299)}" y="${y - 9}" text-anchor="middle">DC</text>`;
     h += flow(`${k}flDc`, `M${X(s, 280)} ${y}H${X(s, 318)}`);
+    if (onePcs) return;
     const px = RX(s, 318, 108), py = top + 20 + i * 52;
     h += `<g id="${k}pc" class="nm-pcs" data-target="u${n}:pcs:${b}"><rect class="nm-pcsbox" x="${px}" y="${py}" width="108" height="44" rx="2"/>`;
     h += `<rect class="nm-isym" x="${px + 5}" y="${py + 9}" width="24" height="24"/><line class="nm-isym" x1="${px + 5}" y1="${py + 33}" x2="${px + 29}" y2="${py + 9}"/>`;
@@ -206,12 +225,16 @@ function buildUnit(topo, u, p) {
     h += `<text class="nm-t8" x="${px + 104}" y="${py + 26}" text-anchor="end">${n}${b}</text></g>`;
     h += flow(`${k}flAc`, `M${X(s, 426)} ${y}H${X(s, 446)}V${m + (i ? 8 : -8)}H${X(s, 455)}`);
   });
+  if (onePcs) {
+    h += buildPeBlock(U, u, p, { s, n, top, m, yA, yB });
+  } else {
   // double-secondary transformer Dy11y11: one LV winding per PCS (no common LV bus)
   h += seg(`${p}la${n}`, X(s, 426), yA, X(s, 446), yA) + seg(`${p}lv${n}`, X(s, 446), yA, X(s, 446), m - 8) + seg(`${p}lt${n}`, X(s, 446), m - 8, X(s, 455), m - 8);
   h += seg(`${p}lb${n}`, X(s, 426), yB, X(s, 446), yB) + seg(`${p}lvb${n}`, X(s, 446), yB, X(s, 446), m + 8) + seg(`${p}ltb${n}`, X(s, 446), m + 8, X(s, 455), m + 8);
   h += `<text class="nm-t8" x="${X(s, 446)}" y="${yB + 15}" text-anchor="middle">2 × ${U.lvLabel}</text>`;
   h += `<circle class="nm-trc" id="${p}tr1${n}" cx="${X(s, 464)}" cy="${m - 8}" r="9"/><circle class="nm-trc" id="${p}tr3${n}" cx="${X(s, 464)}" cy="${m + 8}" r="9"/><circle class="nm-trc" id="${p}tr2${n}" cx="${X(s, 478)}" cy="${m}" r="11"/>`;
-  h += `<text class="nm-t8" x="${X(s, 474)}" y="${m - 31}" text-anchor="middle">${U.trKVA} kVA</text><text class="nm-t8" x="${X(s, 474)}" y="${m - 21}" text-anchor="middle">Dy11y11</text>`;
+  h += `<text class="nm-t8" x="${X(s, 474)}" y="${m - 31}" text-anchor="middle">${U.trKVA} kVA</text><text class="nm-t8" x="${X(s, 474)}" y="${m - 21}" text-anchor="middle">${U.trVector}</text>`;
+  }
   h += seg(`${p}hv${n}`, X(s, 489), m, X(s, 530), m, 'nm-mv');
   h += flow(`${p}flHv${n}`, `M${X(s, 489)} ${m}H${X(s, 560)}`);
   // RMU
@@ -245,7 +268,8 @@ export function createSiteMimic(svg, topo, opts = {}) {
   const units = listUnits(topo);
   let overlay = opts.overlay || 'status', selected = opts.selected ?? null, last = null;
 
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const rows = Math.max(...Object.values(topo.feeders).map(fd => fd.units.length), 1);
+  svg.setAttribute('viewBox', `0 0 ${W} ${Math.min(H, 300 + rows * 130)}`);      // as tall as the longest feeder
   svg.classList.add('nm');
   svg.innerHTML = `<defs><pattern id="${p}hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" class="nm-hatchline"/></pattern></defs>`
     + buildStation(topo, p) + units.map(u => buildUnit(topo, u, p)).join('');
@@ -274,6 +298,22 @@ export function createSiteMimic(svg, topo, opts = {}) {
     if (overlay === 'soh') return `rgba(var(--nm-seq-rgb),${(0.05 + clamp((b.soh - 90) / 10, 0, 1) * 0.7).toFixed(3)})`;
     if (overlay === 'temp') return tempFill(b.tmax > L.tempMax ? b.tmax : (b.tmin ?? b.tmax) < L.tempMin ? b.tmin : b.tmax, L);
     return '';
+  }
+
+  /** PE PCSK 4390: one block, the two DC inputs from the BCI busbar values (3123 + 5(m−1), + = discharge). */
+  function updatePe(n, pc) {
+    const k = `${n}P`, run = pc.state === 'chg' || pc.state === 'dis', sp = signedPcs(pc);
+    if (!el(k + 'pc')) return;
+    fl(k + 'flAc', sp);
+    ['A', 'B'].forEach((b, i) => {
+      const kw = pc.bus?.[i]?.pKw;
+      fl(`${n}${b}flDc`, run ? (Number.isFinite(kw) ? kw / 1000 : sp / 2) : 0);
+      el(`${k}i${i}`).textContent = Number.isFinite(kw) ? `${fmt(Math.abs(kw), 0)} kW` : '—';
+    });
+    cls(el(k + 'pc'), 'nm-pcs', pc.state === 'fault' ? 'nm-fault' : pc.state === 'off' || pc.state === 'stop' ? 'nm-off' : '');
+    el(k + 'ps').textContent = pc.state === 'stby' && pc.stateText ? pc.stateText.toUpperCase() : PCS_TEXT[pc.state] ?? '—';
+    el(k + 'pp').textContent = run ? `${fmt(Math.abs(pc.pMW), 2)} MW` : '— MW';
+    el(k + 'pt').textContent = `${Number.isFinite(pc.modulesOn) ? `MOD ${pc.modulesOn}/4 · ` : ''}${fmt(pc.igbtC, 0)} °C`;
   }
 
   function update(state) {
@@ -313,6 +353,7 @@ export function createSiteMimic(svg, topo, opts = {}) {
       let cum = 0;
       for (const n of [...fd.units].reverse()) {
         const u = state.units.find(x => x.n === n);
+        if (!u) continue;                       // drawing still has the template units, the state already the real ones
         const own = u.pcs.reduce((a, q) => a + signedPcs(q), 0);
         fl('flDn' + n, cum);
         cum += own;
@@ -335,6 +376,7 @@ export function createSiteMimic(svg, topo, opts = {}) {
       ['hv', 'tr1', 'tr2', 'tr3'].forEach(k => earth(k + n, q.trE));
       sw('h1' + n, u.rmu.H01); sw('h2' + n, u.rmu.H02); if (!meta.last) sw('h3' + n, u.rmu.H03);
       el('es' + n).classList.toggle('nm-closed', !!u.rmu.es);
+      if (topo.unit.pcsPerUnit === 1) updatePe(n, u.pcs[0] ?? {});
       u.banks.forEach((b, i) => {
         const k = `${n}${b.id}`, pc = u.pcs[i] ?? {}, bs = bankSeverity(b, L), bf = el(k + 'bk');
         if (!bf || !el(k + 'bo')) return;
@@ -343,14 +385,15 @@ export function createSiteMimic(svg, topo, opts = {}) {
         cls(el(k + 'bo'), 'nm-bo', bs ? 'nm-sev-' + bs : '');
         el(k + 't1').textContent = `SOC ${fmt(b.soc)}%   SOH ${fmt(b.soh)}%`;
         el(k + 't2').textContent = `${fmt(b.vdc, 0)} V   Tmax ${fmt(b.tmax)} °C`;
-        el(k + 'sb').setAttribute('width', (145 * clamp(b.soc, 0, 100) / 100).toFixed(1));
+        el(k + 'sb').setAttribute('width', (145 * clamp(b.soc || 0, 0, 100) / 100).toFixed(1));
         b.racks.forEach((t, r) => { const rk = el(`${k}r${r}`); if (!rk) return; rk.style.fill = tempFill(t, L); const rs = rackSeverity(t, L); cls(rk, 'nm-rack', rs ? 'nm-sev-' + rs : ''); });
         sw(k + 'qf', b.dcb); live(k + 'dc2', b.dcb === 'closed');
+        if (topo.unit.pcsPerUnit === 1) return;
         const run = pc.state === 'chg' || pc.state === 'dis', sp = signedPcs(pc);
         fl(k + 'flDc', sp); fl(k + 'flAc', sp);
         cls(el(k + 'pc'), 'nm-pcs', pc.state === 'fault' ? 'nm-fault' : pc.state === 'off' ? 'nm-off' : pc.limited && run ? 'nm-lim' : '');
         el(k + 'ps').textContent = pc.limited && run ? `LIMITED · ${PCS_TEXT[pc.state]}` : PCS_TEXT[pc.state];
-        el(k + 'pp').textContent = run ? `${fmt(pc.pMW, 2)} MW` : '— MW';
+        el(k + 'pp').textContent = run ? `${fmt(Math.abs(pc.pMW), 2)} MW` : '— MW';
         el(k + 'pt').textContent = `IGBT ${fmt(pc.igbtC, 0)} °C`;
       });
     }

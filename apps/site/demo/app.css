@@ -414,13 +414,15 @@ dialog::backdrop{background:rgba(10,14,18,.45)}
 .foot .logo{height:14px;opacity:.8}
 
 /* project data strip */
-.pinfo{display:grid;grid-template-columns:minmax(150px,1.3fr) repeat(9,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.pinfo{display:grid;grid-template-columns:minmax(270px,2fr) repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .pinfo>div{background:var(--panel);padding:7px 10px;min-width:0}
 .pinfo small{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .pinfo b{display:block;font-family:var(--f-num);font-weight:500;font-size:14px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
 .pinfo em{display:block;font-style:normal;font-size:11.5px;line-height:1.3;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
 .pinfo .pi-name b{font-family:var(--f-ui);font-weight:700;font-size:17px}
 .pinfo .pi-name small{text-transform:none;letter-spacing:0;font-size:12px}
+.pinfo .pi-tags{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:5px}
+.pinfo .pi-tags em{padding:1px 7px;border:1px solid var(--line);border-radius:4px;font-size:12px;font-weight:600;color:var(--fg)}
 
 /* long event log */
 .log.long{max-height:340px}
@@ -596,7 +598,7 @@ pre.eq{font-family:var(--f-num);font-size:12.5px;line-height:1.7;background:var(
 @media (max-width:560px){.hvpair{grid-template-columns:minmax(0,1fr)}}
 
 @media (max-width:1400px){.ops{grid-template-columns:240px minmax(0,1fr)}.ops>.side{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}}
-@media (max-width:1280px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.kpi:last-child{grid-column:span 2}.pinfo{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (max-width:1280px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.kpi:last-child{grid-column:span 2}.pinfo{grid-template-columns:repeat(5,minmax(0,1fr))}.pinfo .pi-name{grid-column:1/-1}.ems .pinfo .pi-name{grid-column:auto}}
 @media (max-width:1180px){.home-grid{grid-template-columns:minmax(0,1fr)}.homemap{height:auto}.main,.faults{grid-template-columns:minmax(0,1fr)}.charts{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){.ops{grid-template-columns:minmax(0,1fr)}.devices{grid-template-columns:minmax(0,1fr)}.dtree{position:static;max-height:none}.mgrid.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.bsum{grid-template-columns:minmax(0,1fr)}.pinfo{grid-template-columns:repeat(2,minmax(0,1fr))}.pinfo .pi-name,.pinfo>div:last-child{grid-column:1/-1}.log.long li{grid-template-columns:58px minmax(0,1fr)}.log.long li .tag{display:none}}
 @media (max-width:720px){.mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.cellrow{grid-template-columns:auto minmax(0,1fr) auto}.cellrow .pill{grid-column:2}}

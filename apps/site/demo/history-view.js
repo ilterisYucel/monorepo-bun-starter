@@ -3,15 +3,15 @@
  *
  * Product: values come from TimescaleDB – table device_<id>, row name = telemetry name, resolution → view:
  *   raw → the hypertable · 1 min → <table>_1m · 15 min → <table>_15m · 1 h → <table>_1h · 1 day → time_bucket('1 day') over <table>_1h
- * Demo: a deterministic synthetic history (daily charge / discharge cycle, temperatures, counters) – the same register can be shown
- * for any device of the same family (BSC-A / BSC-B, every BESS group, every HVAC …) side by side.
+ * Registers are listed per equipment: the selector, the code search and the suggestions only hold the registers of the selected one.
+ * The same register can be shown for any device of that equipment (BSC-A / BSC-B, every BESS group, every HVAC …) side by side.
  */
 import { BSC_REGISTERS, BSC_RACK_REGISTERS } from '../src/registers/lges-flex-bsc-jf1.js';
 import { PCS_REGISTERS } from '../src/registers/wattox-mpcs.js';
 import { HVAC_REGISTERS } from '../src/registers/hvac-mc90.js';
-import { AUX_REGISTERS } from '../src/registers/aux-devices.js';
+import { EQUIPMENT } from '../src/registers/equipment.js';
 import { withCatalog } from '../src/registers/catalog.js';
-import { lineage } from '../src/tsdb-lineage.js';
+import { lineage, rowLineage } from '../src/tsdb-lineage.js';
 import { fetchSeries, bucketTs } from '../src/adapter/history.js';
 import * as RS from '../src/regsrc.js';
 
@@ -24,8 +24,15 @@ export const FAMILIES = {
   rack: { label: 'Battery · rack level', regs: withCatalog('rack', BSC_RACK_REGISTERS).filter(r => keep(r) && (r.doc || !/Count/.test(r.name))) },
   pcs: { label: 'PCS', regs: withCatalog('pcs', PCS_REGISTERS).filter(keep) },
   hvac: { label: 'HVAC', regs: withCatalog('hvac', HVAC_REGISTERS).filter(keep) },
-  dcm: { label: 'DC energy meter', regs: withCatalog('dcm', AUX_REGISTERS.filter(r => r.fam === 'DCM')).filter(keep) },
+  ...EQUIPMENT,
 };
+/** Equipment selector, in plant order. `pcs` stands for the PCS type of the open station (Wattox map or PE BCI map). */
+const SELECTOR = ['bsc', 'pcs', 'mv', 'hvac', 'auxm', 'imd', 'dcsw', 'dcm', 'fss', 'dco', 'cpio'];
+const COLS = { bsc: ['A', 'B'], rack: ['A', 'B'], pcs: ['A', 'B'], hvac: ['1', '2', '3', '4', '5', '6', '7', '8'] };
+const colsOf = fam => COLS[fam] ?? EQUIPMENT[fam].cols;
+const FIRST = { bsc: 'bsc.soc', rack: 'rack.tMax', pcs: 'pcs.p', hvac: 'hvac.returnT' };
+/** Families one code search may look in: only the selected equipment (a BSC holds its own and its racks' registers). */
+export const searchScope = fam => (fam === 'bsc' || fam === 'rack' ? ['bsc', 'rack'] : [fam]);
 export const RANGES = [['1h', 'Last hour', 3600], ['6h', '6 hours', 6 * 3600], ['24h', '24 hours', 86400], ['7d', '7 days', 7 * 86400], ['30d', '30 days', 30 * 86400]];
 export const RES = [['raw', 'Raw (5 s)', 5, 'hypertable'], ['1m', '1 minute', 60, '_1m'], ['15m', '15 minutes', 900, '_15m'], ['1h', '1 hour', 3600, '_1h'], ['1d', '1 day', 86400, '_1h → 1 day']];
 const MAXPTS = 3000, MAXSER = 12;
@@ -66,16 +73,17 @@ const download = (blob, name) => { const a = document.createElement('a'); a.href
 
 /** Code shown / typed for a register: absolute address (BSC dec, PCS / HVAC hex) or rack offset, plus the parameter code when there is one. */
 const hex4 = a => '0x' + a.toString(16).toUpperCase().padStart(4, '0');
-export const codeOf = (fam, r) => fam === 'rack' ? `+${r.offset}` : fam === 'bsc' || fam === 'dcm' ? String(r.addr) : `${hex4(r.addr)}${r.param ? ' ' + r.param : ''}`;
+export const codeOf = (fam, r) => r.code ?? (fam === 'rack' ? `+${r.offset}` : fam === 'bsc' ? String(r.addr) : `${hex4(r.addr)}${r.param ? ' ' + r.param : ''}`);
 /** Find a register from a typed code: decimal / hex address, rack offset (+58 or 30228…), parameter code (A26, S06), id or part of the name. */
 export function findRegister(q, prefer, allowed = Object.keys(FAMILIES)) {
   const t = String(q ?? '').trim(); if (!t) return null;
   const low = t.toLowerCase(), num = /^0x[0-9a-f]+$/i.test(t) ? parseInt(t, 16) : /^\d+$/.test(t) ? +t : null, off = /^\+\d+$/.test(t) ? +t.slice(1) : null;
   const order = [prefer, ...allowed.filter(k => k !== prefer)];
   const tests = [
+    (k, r) => codeOf(k, r).toLowerCase() === low,
     (k, r) => off != null && k === 'rack' && r.offset === off,
     // decimal → BSC / DC meter addresses first, 0x… → PCS / HVAC first (both maps share small numbers, e.g. 19 / 0x13)
-    (k, r) => num != null && k !== 'rack' && r.addr === num && (/^0x/i.test(t) ? k === 'pcs' || k === 'hvac' : k === 'bsc' || k === 'dcm'),
+    (k, r) => num != null && k !== 'rack' && r.addr === num && (/^0x/i.test(t) ? k === 'pcs' || k === 'hvac' : k !== 'pcs' && k !== 'hvac'),
     (k, r) => num != null && k !== 'rack' && r.addr === num,
     (k, r) => num != null && k === 'rack' && num >= 30170 && (num - 30170) % 150 === r.offset,
     (k, r) => r.param && r.param.toLowerCase() === low.split(/\s+/).pop(),
@@ -88,19 +96,20 @@ export function findRegister(q, prefer, allowed = Object.keys(FAMILIES)) {
 
 /**
  * opts (PMS defaults; the EMS console passes its own):
- *   types     device types offered in the selector (bsc · pcs · hvac · dcm; rack comes with bsc)
+ *   types     equipment offered in the selector (keys of SELECTOR; rack comes with bsc)
+ *   pcsFam    → 'pe' | 'pcs': register map of the PCS of the open station      mvId  → backend id of its MV switchgear
  *   unitName  n → row label of the device chips          sys  name of the polling system in the texts
  *   devName   (fam, n, x) → series / chip label (optional)
  */
-export function createHistoryView({ $, fmtT, project, types = ['bsc', 'pcs', 'hvac', 'dcm'], unitName = n => `BESS#${n}`, devName = null, sys = 'PMS' }) {
-  const ALLOWED = types.includes('bsc') ? [...types, 'rack'] : types;
+export function createHistoryView({ $, fmtT, project, types = SELECTOR, pcsFam = () => 'pcs', mvId = () => 'DEMO-MV-1', unitName = n => `BESS#${n}`, devName = null, sys = 'PMS' }) {
   const H = { fam: 'bsc', reg: 'bsc.soc', devs: new Set(['1:A']), rack: 1, range: '24h', res: '15m', key: '', data: null };
   const famOf = () => FAMILIES[H.fam], regOf = () => famOf().regs.find(r => r.id === H.reg) ?? famOf().regs[0];
-  const devLabel = d => { const [n, x] = d.split(':'); if (devName) { const v = devName(H.fam, n, x, H.rack); if (v) return v; } return H.fam === 'dcm' ? `DCM-${n}` : H.fam === 'hvac' ? `HVAC-${n}.${x}` : H.fam === 'pcs' ? `PCS-${n}${x}` : H.fam === 'rack' ? `BSC-${n}${x} · rack ${H.rack} (Rack#${(x === 'A' ? 0 : 8) + H.rack})` : `BSC-${n}${x}`; };
-  const srcOf = d => { const [ns, x] = d.split(':'), n = +ns; const r = regOf(); return H.fam === 'dcm' ? RS.aux('DCM', `DCM-${n}`, r.id) : H.fam === 'hvac' ? RS.hvac(n, +x - 1, r.id) : H.fam === 'pcs' ? RS.pcs(n, x, r.id) : H.fam === 'rack' ? RS.rack(n, x, (x === 'A' ? 0 : 8) + H.rack, r.id) : RS.bsc(n, x, r.id); };
+  const devLabel = d => { const [n, x] = d.split(':'); if (devName) { const v = devName(H.fam, n, x, H.rack); if (v) return v; } const E = EQUIPMENT[H.fam]; return E ? E.name(+n, x, mvId()) : H.fam === 'hvac' ? `HVAC-${n}.${x}` : H.fam === 'pcs' ? `PCS-${n}${x}` : H.fam === 'rack' ? `BSC-${n}${x} · rack ${H.rack} (Rack#${(x === 'A' ? 0 : 8) + H.rack})` : `BSC-${n}${x}`; };
+  const srcOf = d => { const [ns, x] = d.split(':'), n = +ns; const r = regOf(); return H.fam === 'hvac' ? RS.hvac(n, +x - 1, r.id) : H.fam === 'pcs' ? RS.pcs(n, x, r.id) : H.fam === 'rack' ? RS.rack(n, x, (x === 'A' ? 0 : 8) + H.rack, r.id) : RS.bsc(n, x, r.id); };
+  /** Stored row behind a device chip: equipment lists are the poll config itself, the others go through the register source. */
+  const linOf = d => { const E = EQUIPMENT[H.fam], [n, x] = d.split(':'); return E ? rowLineage(E.dev(+n, x, mvId()), regOf().name) : lineage(srcOf(d)); };
   const resOk = (rg, rs) => RANGES.find(x => x[0] === rg)[2] / RES.find(x => x[0] === rs)[2] <= MAXPTS && RES.find(x => x[0] === rs)[2] < RANGES.find(x => x[0] === rg)[2];
 
-  const RES_INTERVAL = { raw: '5s', '1m': '1m', '15m': '15m', '1h': '1h', '1d': '1d' };
   let loadSeq = 0;
   /** Async veri yükleme — gerçek TimescaleDB sorguları (sentetik veri yok, K3). */
   function load(now, key) {
@@ -110,9 +119,9 @@ export function createHistoryView({ $, fmtT, project, types = ['bsc', 'pcs', 'hv
     const points = Math.min(MAXPTS, Math.max(10, Math.round(span / step)));
     const devs = [...H.devs].slice(0, MAXSER);
     Promise.all(devs.map(d => {
-      const lin = lineage(srcOf(d));
+      const lin = linOf(d);
       if (!lin?.name) return Promise.resolve([]);
-      return fetchSeries({ lineage: lin, from: new Date(t0 * 1000).toISOString(), to: new Date(t1 * 1000).toISOString(), interval: RES_INTERVAL[H.res], points }).catch(() => []);
+      return fetchSeries({ lineage: lin, from: new Date(t0 * 1000).toISOString(), to: new Date(t1 * 1000).toISOString(), points }).catch(() => []);
     })).then(all => {
       if (seq !== loadSeq) return;
       const tsSet = new Set();
@@ -129,7 +138,8 @@ export function createHistoryView({ $, fmtT, project, types = ['bsc', 'pcs', 'hv
   }
   function chart(D) {
     const W = 1100, Hh = 300, M = { l: 62, r: 14, t: 14, b: 28 }, iw = W - M.l - M.r, ih = Hh - M.t - M.b;
-    const all = D.series.flatMap(s => s.v); if (!all.length || !D.ts.length) return '<p class="dsub">No data.</p>';
+    if (!H.data) return '<p class="dsub">Loading…</p>';
+    const all = D.series.flatMap(s => s.v).filter(v => v != null); if (!all.length || !D.ts.length) return '<p class="dsub">No stored data for this register in the selected range.</p>';
     let lo = Math.min(...all), hi = Math.max(...all); if (hi - lo < 1e-9) { lo -= 1; hi += 1; } const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
     const t0 = D.ts[0], t1 = D.ts.at(-1) || t0 + 1, X = t => M.l + (t - t0) / Math.max(1, t1 - t0) * iw, Y = v => M.t + ih - (v - lo) / (hi - lo) * ih;
     const ticks = 5, dec = Math.abs(hi - lo) < 1 ? 3 : Math.abs(hi - lo) < 20 ? 1 : 0;
@@ -137,19 +147,20 @@ export function createHistoryView({ $, fmtT, project, types = ['bsc', 'pcs', 'hv
     for (let i = 0; i <= ticks; i++) { const v = lo + (hi - lo) * i / ticks; g += `<line class="tc-grid" x1="${M.l}" x2="${W - M.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tc-ax" x="${M.l - 6}" y="${Y(v) + 3}" text-anchor="end">${v.toFixed(dec)}</text>`; }
     const span = t1 - t0, lab = span > 2 * 86400 ? t => fmtT(t).slice(0, 5) : t => fmtT(t).slice(-5);
     for (let i = 0; i <= 6; i++) { const t = t0 + span * i / 6; g += `<text class="tc-ax" x="${X(t)}" y="${Hh - 8}" text-anchor="middle">${lab(t)}</text>`; }
-    D.series.forEach(s => { g += `<path d="${s.v.map((v, i) => `${i ? 'L' : 'M'}${X(D.ts[i]).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}" fill="none" stroke="${s.color}" stroke-width="1.8"/>`; });
+    D.series.forEach(s => { g += `<path d="${s.v.map((v, i) => (v == null ? '' : `${i && s.v[i - 1] != null ? 'L' : 'M'}${X(D.ts[i]).toFixed(1)} ${Y(v).toFixed(1)}`)).join('')}" fill="none" stroke="${s.color}" stroke-width="1.8"/>`; });
     g += `<line class="hs-x" x1="0" x2="0" y1="${M.t}" y2="${M.t + ih}" visibility="hidden"/><rect class="hs-hit" x="${M.l}" y="${M.t}" width="${iw}" height="${ih}" data-x0="${M.l}" data-iw="${iw}" fill="transparent"/></svg>`;
     return g;
   }
   function render(s) {
-    const fam = famOf(), r = regOf(), units = s.units.map(u => u.n);
+    if ((H.fam === 'pe' || H.fam === 'pcs') && H.fam !== pcsFam()) setFam('pcs');   // another station with the other PCS type
+    const fam = famOf(), r = regOf(), E = EQUIPMENT[H.fam], units = E?.single ? [0] : s.units.map(u => u.n); H.unit0 = s.units[0]?.n ?? 1;
     const key = [H.fam, H.reg, [...H.devs].join(','), H.rack, H.range, H.res, Math.floor(s.t / 60)].join('|');
     if (key === H.key) return; H.key = key;
     if (H.dataKey !== key || !H.data) { H.dataKey = key; H.data = null; load(s.t, key); }
     const D = H.data ?? { r: regOf(), ts: [], series: [], step: RES.find(x => x[0] === H.res)[2] };
-    const L = lineage(srcOf([...H.devs][0] ?? `${units[0]}:A`)), rs = RES.find(x => x[0] === H.res);
-    const devCols = H.fam === 'hvac' ? [1, 2, 3, 4, 5, 6, 7, 8].map(String) : H.fam === 'dcm' ? ['1'] : ['A', 'B'];
-    const chips = units.map(n => `<div class="hs-dr"><b>${esc(unitName(n))}</b>${devCols.map(x => `<button type="button" class="chipb sm" data-hsdev="${n}:${x}" aria-pressed="${H.devs.has(n + ':' + x)}">${x}</button>`).join('')}</div>`).join('');
+    const L = linOf([...H.devs][0] ?? `${units[0]}:${colsOf(H.fam)[0]}`), rs = RES.find(x => x[0] === H.res);
+    const devCols = colsOf(H.fam), firstDev = devLabel([...H.devs][0] ?? `${units[0]}:${devCols[0]}`).split(' · ')[0];
+    const chips = units.map(n => `<div class="hs-dr"><b>${esc(E?.single ? 'Station' : unitName(n))}</b>${devCols.map(x => `<button type="button" class="chipb sm" data-hsdev="${n}:${x}" aria-pressed="${H.devs.has(n + ':' + x)}">${esc(E ? E.name(n, x, mvId()) : x)}</button>`).join('')}</div>`).join('');
     const groups = [...new Set(fam.regs.map(x => x.prio ?? 'register'))];  // poll groups first, 'vendor map' / 'vendor setting' last (catalog order)
     const opt = groups.map(g => `<optgroup label="${esc(g.charAt(0).toUpperCase() + g.slice(1))}">${fam.regs.filter(x => (x.prio ?? 'register') === g).map(x => `<option value="${x.id}" ${x.id === r.id ? 'selected' : ''}>${esc(codeOf(H.fam, x))} · ${esc(x.name)}${x.unit ? ' · ' + esc(x.unit) : ''}</option>`).join('')}</optgroup>`).join('');
     const sql = L?.name && !r.doc ? `SELECT ${H.res === 'raw' ? 'timestamp, value' : `bucket, avg_value`}\n  FROM ${L.table}${H.res === 'raw' ? '' : H.res === '1d' ? '_1h' : '_' + H.res}\n WHERE name = '${L.name}' AND ${H.res === 'raw' ? 'timestamp' : 'bucket'} > now() - interval '${H.range.replace('h', ' hours').replace('d', ' days')}'${H.res === '1d' ? "\n -- re-bucketed: time_bucket('1 day', bucket)" : ''};` : '';
@@ -158,14 +169,14 @@ export function createHistoryView({ $, fmtT, project, types = ['bsc', 'pcs', 'hv
     const sideKey = [H.fam, H.reg, [...H.devs].join(','), H.rack, H.codeMsg ?? '', units.join(',')].join('|');
     if (sideKey !== H.sideKey) { H.sideKey = sideKey; $('hsSide').innerHTML = `
       <aside class="hs-side">
-        <label class="fld"><span>Device type</span><select id="hsFam">${[['bsc', 'Battery (BSC)'], ['pcs', 'PCS'], ['hvac', 'HVAC'], ['dcm', 'DC energy meter']].filter(([k]) => types.includes(k)).map(([k, l]) => `<option value="${k}" ${(H.fam === 'rack' ? 'bsc' : H.fam) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="fld"><span>Equipment</span><select id="hsFam">${SELECTOR.filter(k => types.includes(k)).map(k => { const f = k === 'pcs' ? pcsFam() : k; return `<option value="${k}" ${(H.fam === 'rack' ? 'bsc' : H.fam) === f ? 'selected' : ''}>${esc(k === 'bsc' ? 'Battery (BSC)' : FAMILIES[f].label)}</option>`; }).join('')}</select></label>
         ${H.fam === 'bsc' || H.fam === 'rack' ? `<div class="fld"><span>Battery data level</span><div class="seg" role="group" aria-label="Battery data level"><button type="button" data-hslevel="bsc" aria-pressed="${H.fam === 'bsc'}">BSC (DC bus)</button><button type="button" data-hslevel="rack" aria-pressed="${H.fam === 'rack'}">Rack</button></div><small>Rack registers are read from the same BSC (block 30170 + 150·(rack−1))</small></div>` : ''}
-        <label class="fld"><span>Register code</span><span class="hs-code"><input id="hsCode" type="search" list="hsCodes" placeholder="address, code or name · e.g. 30055, 0x2F7E, A26, +58" value="${esc(H.code ?? '')}" autocomplete="off"><button type="button" class="btn sm" data-hscode>Go</button></span>
-          <datalist id="hsCodes">${Object.entries(FAMILIES).filter(([k]) => ALLOWED.includes(k)).flatMap(([k, F]) => F.regs.map(x => `<option value="${esc(codeOf(k, x))}">${esc(F.label)} · ${esc(x.name)}</option>`)).join('')}</datalist>${H.codeMsg ? `<small class="c-warn">${esc(H.codeMsg)}</small>` : ''}</label>
-        <label class="fld"><span>Register</span><select id="hsReg">${opt}</select><small>Code <b>${esc(codeOf(H.fam, r))}</b> · ${esc(r.name)} · ${r.offset != null ? `rack offset +${r.offset}` : `address ${r.addr}`}${r.type ? ' · ' + esc(r.type) : ''}${r.scale ? ' × ' + r.scale : ''}${r.vdoc?.where ? ` · vendor map ${esc(r.vdoc.where)}` : ''}</small>${r.doc ? `<small class="c-warn">Vendor map only – not in the ${sys} poll plan, so the product has no stored history until it is added. Demo values are synthetic.</small>` : ''}</label>
-        <p class="dsub hs-cov">${fam.regs.filter(x => !x.doc).length} polled · ${fam.regs.filter(x => x.doc).length} more in the vendor map</p>
+        <label class="fld"><span>Register code <small>(${esc(firstDev)} only)</small></span><span class="hs-code"><input id="hsCode" type="search" list="hsCodes" placeholder="address or name · e.g. ${esc(codeOf(H.fam, fam.regs.find(x => x.id === FIRST[H.fam] || x.id === E?.first) ?? fam.regs[0]))}" value="${esc(H.code ?? '')}" autocomplete="off"><button type="button" class="btn sm" data-hscode>Go</button></span>
+          <datalist id="hsCodes">${fam.regs.map(x => `<option value="${esc(codeOf(H.fam, x))}">${esc(x.name)}${x.unit ? ' · ' + esc(x.unit) : ''}</option>`).join('')}</datalist>${H.codeMsg ? `<small class="c-warn">${esc(H.codeMsg)}</small>` : ''}</label>
+        <label class="fld"><span>Register</span><select id="hsReg">${opt}</select><small>Code <b>${esc(codeOf(H.fam, r))}</b> · ${esc(r.name)} · ${r.offset != null ? `rack offset +${r.offset}` : `address ${r.addr}`}${r.type ? ' · ' + esc(r.type) : ''}${r.scale ? ' × ' + r.scale : ''}${r.vdoc?.where ? ` · vendor map ${esc(r.vdoc.where)}` : ''}</small>${r.doc ? `<small class="c-warn">Vendor map only – not in the ${sys} poll plan, so there is no stored history until it is added.</small>` : ''}${E && r.note ? `<small>${esc(r.note)}</small>` : ''}</label>
+        <p class="dsub hs-cov">${fam.regs.filter(x => !x.doc).length} polled${fam.regs.some(x => x.doc) ? ` · ${fam.regs.filter(x => x.doc).length} more in the vendor map` : ''}</p>
         ${H.fam === 'rack' ? `<label class="fld"><span>Rack position on the BSC</span><select id="hsRack">${[1, 2, 3, 4, 5, 6, 7, 8].map(k => `<option ${k === H.rack ? 'selected' : ''}>${k}</option>`).join('')}</select><small>BSC-A rack k = Rack#k · BSC-B rack k = Rack#(8+k)</small></label>` : ''}
-        <div class="fld"><span>Devices <small>(max ${MAXSER})</small></span><div class="hs-quick"><button type="button" class="link" data-hsall="${devCols[0]}">All ${H.fam === 'hvac' ? 'HVAC-1' : H.fam === 'dcm' ? 'meters' : 'A'}</button>${H.fam !== 'hvac' && H.fam !== 'dcm' ? ' · <button type="button" class="link" data-hsall="B">All B</button>' : ''} · <button type="button" class="link" data-hsclr>Clear</button></div><div class="hs-devs">${chips}</div></div>
+        <div class="fld"><span>Devices <small>(max ${MAXSER})</small></span><div class="hs-quick">${devCols.slice(0, 2).map(x => `<button type="button" class="link" data-hsall="${x}">All${H.fam === 'hvac' ? ' HVAC-' + x : x ? ' ' + x : ''}</button>`).join(' · ')} · <button type="button" class="link" data-hsclr>Clear</button></div><div class="hs-devs">${chips}</div></div>
       </aside>
 `; }
     $('hsMain').innerHTML = `
@@ -176,7 +187,7 @@ export function createHistoryView({ $, fmtT, project, types = ['bsc', 'pcs', 'hv
         <h4>${esc(r.name)}${r.unit ? ` <small>${esc(r.unit)}</small>` : ''} · ${RANGES.find(x => x[0] === H.range)[1]} · ${rs[1]} average · ${D.ts.length} points</h4>
         <div class="hs-cw">${chart(D)}<div class="hs-tip" hidden></div></div>
         <div class="hs-leg">${D.series.map(x => `<span><i style="background:${x.color}"></i>${esc(x.label)}</span>`).join('') || '<span class="dsub">Select at least one device.</span>'}</div>
-        ${r.doc ? `<p class="dsub c-warn">Vendor map register (${esc(r.vdoc?.where ?? '')}) – not in the poll plan, so there is no TimescaleDB row yet. The curve is synthetic demo data.</p>` : ''}<p class="dsub"${r.doc ? ' hidden' : ''}>Source: TimescaleDB · table <code>${esc(L?.table ?? 'device_<id>')}</code> (one per device) · row name <code>${esc(L?.name ?? r.name)}</code> · resolution ${rs[1]} → ${esc(rs[3])}. Demo: synthetic history (daily cycle) – the product reads the downsampled views.</p>
+        ${r.doc ? `<p class="dsub c-warn">Vendor map register (${esc(r.vdoc?.where ?? '')}) – not in the poll plan, so there is no TimescaleDB row yet.</p>` : ''}<p class="dsub"${r.doc ? ' hidden' : ''}>Source: TimescaleDB · table <code>${esc(L?.table ?? 'device_<id>')}</code> (one per device) · row name <code>${esc(L?.name ?? r.name)}</code> · resolution ${rs[1]} → ${esc(rs[3])}.</p>
         ${sql ? `<details class="hs-sql"><summary>Query</summary><pre>${esc(sql)}</pre></details>` : ''}
         <details class="hs-tbl"><summary>Table (${D.ts.length} rows)</summary><div class="tblwrap"><table class="dt"><thead><tr><th class="tl">Time</th>${D.series.map(x => `<th>${esc(x.label)}</th>`).join('')}</tr></thead><tbody>${D.ts.slice(-300).map((t, i0) => { const i = D.ts.length - Math.min(300, D.ts.length) + i0; return `<tr><td class="txt">${fmtT(t)}</td>${D.series.map(x => `<td>${x.v[i]}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>${D.ts.length > 300 ? '<p class="dsub">Last 300 rows shown – the export contains all rows.</p>' : ''}</details>
       </div>`;
@@ -189,7 +200,7 @@ export function createHistoryView({ $, fmtT, project, types = ['bsc', 'pcs', 'hv
     else download(xlsx(rows(), 'History'), base + '.xlsx');
   }
   function click(T) {
-    const fm = T.closest('[data-hsfam]'); if (fm) { H.fam = fm.dataset.hsfam; H.reg = famOf().regs[0].id; if (H.fam === 'bsc') H.reg = 'bsc.soc'; if (H.fam === 'pcs') H.reg = 'pcs.p'; if (H.fam === 'hvac') H.reg = 'hvac.returnT'; if (H.fam === 'rack') H.reg = 'rack.tMax'; const n0 = ([...H.devs][0] ?? '1:A').split(':')[0]; H.devs = new Set([`${n0}:${H.fam === 'hvac' || H.fam === 'dcm' ? '1' : 'A'}`]); H.key = ''; return true; }
+    const fm = T.closest('[data-hsfam]'); if (fm) { setFam(fm.dataset.hsfam); H.key = ''; return true; }
     const dv = T.closest('[data-hsdev]'); if (dv) { const d = dv.dataset.hsdev; H.devs.has(d) ? H.devs.delete(d) : H.devs.size < MAXSER && H.devs.add(d); H.key = ''; return true; }
     const al = T.closest('[data-hsall]'); if (al) { document.querySelectorAll('[data-hsdev]').forEach(b => { if (b.dataset.hsdev.split(':')[1] === al.dataset.hsall && H.devs.size < MAXSER) H.devs.add(b.dataset.hsdev); }); H.key = ''; return true; }
     if (T.closest('[data-hsclr]')) { H.devs.clear(); H.key = ''; return true; }
@@ -201,12 +212,12 @@ export function createHistoryView({ $, fmtT, project, types = ['bsc', 'pcs', 'hv
     return false;
   }
   function applyCode(q) {
-    const m = findRegister(q, H.fam, ALLOWED); H.code = q;
-    if (!m) { H.codeMsg = `No register found for "${q}"`; H.key = ''; return true; }
+    const m = findRegister(q, H.fam, searchScope(H.fam)); H.code = q;
+    if (!m) { H.codeMsg = `No register "${q}" in ${famOf().label}. For another device, change Equipment first.`; H.key = ''; return true; }
     if (m.fam !== H.fam) { const keep = ['bsc', 'rack'].includes(m.fam) && ['bsc', 'rack'].includes(H.fam), devs = H.devs; setFam(m.fam); if (keep) H.devs = devs; }
     H.reg = m.reg.id; if (m.rack) H.rack = m.rack; H.codeMsg = ''; H.code = ''; H.key = ''; return true;
   }
-  function setFam(k) { H.codeMsg = ''; H.code = ''; const n0 = ([...H.devs][0] ?? '1:A').split(':')[0]; H.fam = k; H.devs = new Set([`${n0}:${k === 'hvac' || k === 'dcm' ? '1' : 'A'}`]); H.reg = { bsc: 'bsc.soc', pcs: 'pcs.p', hvac: 'hvac.returnT', rack: 'rack.tMax', dcm: 'dcm.dc_power' }[k] ?? famOf().regs[0].id; }
+  function setFam(k) { H.codeMsg = ''; H.code = ''; const n0 = +([...H.devs][0] ?? '0').split(':')[0] || H.unit0 || 1; H.fam = k === 'pcs' ? pcsFam() : k; const E = EQUIPMENT[H.fam]; H.devs = new Set([`${E?.single ? 0 : n0}:${colsOf(H.fam)[0]}`]); H.reg = FIRST[H.fam] ?? E.first; }
   function change(T) {
     if (T.id === 'hsFam') { setFam(T.value); H.key = ''; return true; }
     if (T.id === 'hsCode') return applyCode(T.value);

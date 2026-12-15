@@ -1,4 +1,5 @@
 import { SITE_TOPOLOGY } from "../topology.js";
+import { buildPePcs, isPeRows } from "./pcs-pe.js";
 
 // Snapshot eşleme — TelemetryData satırlarından UI durum parçaları (T-2).
 // Değer yoksa `undefined`/`null` döner; sentetik değer ÜRETİLMEZ (K3).
@@ -143,6 +144,8 @@ function igbtMax(rows) {
 /** Sorgu — PCS ünitesi (durum + güç + sıcaklık). */
 export function buildPcs(rows) {
   if (!rows?.length) return null;
+  // PE PCSK 4390 + BCI (SPEC SIMULATOR-PE-BCI) — 3003 kodları Wattox'tan farklı.
+  if (isPeRows(rows)) return buildPePcs(rows);
   const operationStatus = numberOf(rows, "PCS Operation Status");
   const stateMap = { 0: "stop", 1: "stby", 2: "chg", 3: "dis", 4: "stby", 5: "off", 6: "fault" };
   return {
@@ -292,7 +295,11 @@ export function buildMvStation(rows) {
  */
 /** Sorgu — PCS kimliğinden ünite numarası (2 PCS/ünite); diğerleri undefined. */
 function unitFromDevice(deviceId) {
-  const m = /^PCS-(\d+)$/.exec(String(deviceId ?? ""));
+  const id = String(deviceId ?? "");
+  // Konteyner cihaz kimliği: container-<n>:<cihaz> → BESS#n
+  const container = /^container-(\d+):/.exec(id);
+  if (container) return Number(container[1]);
+  const m = /^PCS-(\d+)$/.exec(id);
   return m ? Math.floor((Number(m[1]) - 1) / 2) + 1 : undefined;
 }
 
@@ -477,7 +484,11 @@ export function buildLiveStationState({ station, derived, alarms, rowsOf } = {})
     const feederBreaker = mv ? (feeder === "A" ? mv.H04 : mv.H05) : undefined;
     const rmu = {
       H01: feederBreaker,
-      H02: pcs[0]?.acBreaker,
+      // RMU H02 = MV ayırıcı (demo-mv-station "H02 Breaker" + H02_open/H02_close
+      // komutları). PCS AC şalteri için PE haritasında uzak komut yok; H02
+      // pozisyonu MV telemetrisinden gelir (tek istasyon modeli: 4 ünite aynı
+      // H02'yi gösterir — saha modeli sınırı).
+      H02: mv?.H02,
       H03: banks[0]?.dcb,
       es: mv && feeder ? (feeder === "A" ? mv.es?.H04 : mv.es?.H05) === "closed" : false,
     };

@@ -5,11 +5,11 @@
  *    (Yan Hizmetler Teknik Kriterler Art. 7, Ek-1), P–Q capability and frequency ranges (Şebeke Bağlantı ve Uyumluluk Kriterleri Art. 7, 11), LVRT (Art. 5).
  */
 import { SITE_TOPOLOGY as TOPO } from '../src/topology.js';
-import { MARKET, getMarketDay, arbitragePlan, dirText, lastPublishedHour, hourRange } from '../src/market.js';
+import { MARKET, getMarketDay, arbitragePlan, dirText, lastPublishedHour, hourOf, hourRange } from '../src/market.js';
 import * as RS from '../src/regsrc.js';
 
 const f = (v, d = 1) => Number.isFinite(v) ? (Math.round(v * 10 ** d) / 10 ** d).toFixed(d) : '—';
-const tl = v => Math.round(v).toLocaleString('en-US');
+const tl = v => (Number.isFinite(v) ? Math.round(v).toLocaleString('en-US') : '—');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const setHTML = (el, html) => { if (el && el._h !== html) { el.innerHTML = html; el._h = html; } };
 
@@ -22,11 +22,18 @@ function priceChart(day, hNow, plan, today) {
   g += `<line class="mk-cap" x1="${M.l}" x2="${W - M.r}" y1="${by(MARKET.maxPrice)}" y2="${by(MARKET.maxPrice)}"/><text class="mk-capt" x="${W - M.r}" y="${by(MARKET.maxPrice) - 4}" text-anchor="end">Max price ${tl(MARKET.maxPrice)}</text>`;
   day.hours.forEach(x => {
     const cls = plan.cheap.includes(x.h) ? 'chg' : plan.dear.includes(x.h) ? 'dis' : '';
-    g += `<rect class="mk-bar ${cls} ${today && x.h === hNow ? 'now' : ''}" x="${bx(x.h) + 3}" y="${by(x.ptf)}" width="${iw / 24 - 6}" height="${M.t + ih - by(x.ptf)}"><title>${String(x.h).padStart(2, '0')}:00 PTF ${tl(x.ptf)} TL/MWh</title></rect>`;
     g += `<text x="${bx(x.h) + iw / 48}" y="${H - 8}" text-anchor="middle">${String(x.h).padStart(2, '0')}</text>`;
+    if (x.ptf == null) return;   // yayınlanmamış saat boş kalır
+    g += `<rect class="mk-bar ${cls} ${today && x.h === hNow ? 'now' : ''}" x="${bx(x.h) + 3}" y="${by(x.ptf)}" width="${iw / 24 - 6}" height="${M.t + ih - by(x.ptf)}"><title>${String(x.h).padStart(2, '0')}:00 PTF ${tl(x.ptf)} TL/MWh</title></rect>`;
   });
-  g += `<path class="mk-gip" d="${day.hours.map((x, i) => `${i ? 'L' : 'M'}${(bx(x.h) + iw / 48).toFixed(1)} ${by(x.gip).toFixed(1)}`).join('')}"/>`;
-  day.hours.forEach(x => (g += `<circle class="mk-smf ${x.dir}" cx="${bx(x.h) + iw / 48}" cy="${by(x.smf)}" r="3.4"><title>SMF ${tl(x.smf)} · ${x.dir}</title></circle>`));
+  const gipPts = day.hours.map((x, i) => [i, x.gip]).filter(([, v]) => v != null);
+  if (gipPts.length > 1) {
+    g += `<path class="mk-gip" d="${gipPts.map(([i], k) => `${k ? 'L' : 'M'}${(bx(day.hours[i].h) + iw / 48).toFixed(1)} ${by(day.hours[i].gip).toFixed(1)}`).join('')}"/>`;
+  }
+  day.hours.forEach(x => {
+    if (x.smf == null) return;
+    g += `<circle class="mk-smf ${x.dir}" cx="${bx(x.h) + iw / 48}" cy="${by(x.smf)}" r="3.4"><title>SMF ${tl(x.smf)} · ${x.dir}</title></circle>`;
+  });
   if (today) g += `<line class="mk-now" x1="${bx(hNow + 0.5)}" x2="${bx(hNow + 0.5)}" y1="${M.t}" y2="${M.t + ih}"/>`;
   return g + '</svg>';
 }
@@ -106,30 +113,31 @@ export function createMarketView({ $ }) {
    * Market panel (home › Asset management). pf = portfolio: [{ name, hist:[{t, poi}], energyMWh, powerMW }]
    */
   function renderMarket(t, pf) {
-    const dayIdx = Math.floor(t / 86400), hNow = Math.floor((t % 86400) / 3600), dPub = t % 86400 >= 14 * 3600;
+    const dayIdx = Math.floor(t / 86400), hNow = hourOf(t), dPub = hourOf(t) >= 14;
     const showTomorrow = V.day === 'tomorrow' && dPub, day = getMarketDay(dayIdx + (showTomorrow ? 1 : 0)), today = !showTomorrow;
     const eTot = pf.reduce((a, p) => a + p.energyMWh, 0), pTot = pf.reduce((a, p) => a + p.powerMW, 0);
     const eUse = eTot * 0.9, plan = arbitragePlan(day, { n: 2, energyMWh: eUse, powerMW: pTot });
-    const cur = day.hours[hNow], avg = day.hours.reduce((a, x) => a + x.ptf, 0) / 24;
-    const mx = day.hours.reduce((a, x) => (x.ptf > a.ptf ? x : a)), mn = day.hours.reduce((a, x) => (x.ptf < a.ptf ? x : a));
+    const cur = day.hours[hNow], ptfs = day.hours.filter(x => x.ptf != null);
+    const avg = ptfs.length ? ptfs.reduce((a, x) => a + x.ptf, 0) / ptfs.length : null;
+    const mx = ptfs.length ? ptfs.reduce((a, x) => (x.ptf > a.ptf ? x : a)) : null, mn = ptfs.length ? ptfs.reduce((a, x) => (x.ptf < a.ptf ? x : a)) : null;
     // portfolio energy per hour at the POI meters (MWh, + export / − import)
     const perH = Array(24).fill(0), hasH = Array(24).fill(false);
-    pf.forEach(p => p.hist.forEach((x, i) => { if (Math.floor(x.t / 86400) !== dayIdx || !i) return; const dt = x.t - p.hist[i - 1].t, h = Math.floor((x.t % 86400) / 3600); hasH[h] = true; perH[h] += x.poi * dt / 3600; }));
+    pf.forEach(p => p.hist.forEach((x, i) => { if (Math.floor(x.t / 86400) !== dayIdx || !i) return; const dt = x.t - p.hist[i - 1].t, h = hourOf(x.t); hasH[h] = true; perH[h] += x.poi * dt / 3600; }));
     const val = perH.reduce((a, e, h) => a + e * day.hours[h].ptf, 0);
     const k = (l, v, sub, cls = '') => `<div class="${cls}"><small>${l}</small><b class="num">${v}</b><em>${sub}</em></div>`;
     const pubH = today ? lastPublishedHour(t) : -1, pub = pubH >= 0 ? day.hours[pubH] : null, isPub = h => today && h <= pubH;
     const planned = hs => hs.length ? hs.map(hourRange).join(', ') : '—';
     let h = `<div class="mgrid g6">
-      ${today ? k(`PTF · ${hourRange(hNow)}`, `${tl(cur.ptf)}`, 'TL/MWh · day-ahead (GÖP) · current delivery hour') : k('Day-ahead D+1', 'published', 'GÖP results for tomorrow')}
+      ${today ? k(`PTF · ${hourRange(hNow)}`, `${tl(cur?.ptf ?? null)}`, 'TL/MWh · day-ahead (GÖP) · current delivery hour') : k('Day-ahead D+1', 'published', 'GÖP results for tomorrow')}
       ${today ? (pub ? k(`GİP AOF · ${hourRange(pubH)}`, `${tl(pub.gip)}`, 'TL/MWh · last published delivery hour') : k('GİP AOF', '—', 'not published yet today')) : k('Avg PTF D+1', tl(avg), 'TL/MWh')}
       ${today ? (pub ? k(`SMF · ${hourRange(pubH)}`, `${tl(pub.smf)}`, `TL/MWh · ${dirText(pub.dir)} · last published delivery hour`, pub.dir === 'YAL' ? 'sys-yal' : pub.dir === 'YAT' ? 'sys-yat' : '') : k('SMF', '—', 'not published yet today')) : k('Spread', tl(mx.ptf - mn.ptf), 'TL/MWh max − min')}
-      ${k('Daily PTF avg · min · max', `${tl(avg)}`, `${tl(mn.ptf)} @${String(mn.h).padStart(2, '0')} · ${tl(mx.ptf)} @${String(mx.h).padStart(2, '0')}`)}
+      ${k('Daily PTF avg · min · max', `${tl(avg)}`, `${mn ? tl(mn.ptf) + ' @' + String(mn.h).padStart(2, '0') : '—'} · ${mx ? tl(mx.ptf) + ' @' + String(mx.h).padStart(2, '0') : '—'}`)}
       ${k('Day-ahead arbitrage plan (1 cycle)', `${tl(plan.revenueTL / 1000)} k TL`, `planned arbitrage margin · planned charge ${planned(plan.cheap)} · planned discharge ${planned(plan.dear)} · whole-day PTF`)}
       ${today ? k('Portfolio today (at PTF)', `${tl(val / 1000)} k TL`, `${f(perH.reduce((a, e) => a + Math.max(0, e), 0), 1)} MWh out · ${f(-perH.reduce((a, e) => a + Math.min(0, e), 0), 1)} MWh in`) : k('Usable BESS energy', `${f(eUse, 1)} MWh`, `${pf.length} projects`)}</div>
       <div class="mk-legend"><span><i class="k-bar"></i>PTF (GÖP)</span><span><i class="k-smf yal"></i>SMF · YAL (energy deficit)</span><span><i class="k-smf yat"></i>SMF · YAT (energy surplus)</span><span><i class="k-smf bal"></i>Balanced</span><span><i class="k-bar chg"></i>Planned charge</span><span><i class="k-bar dis"></i>Planned discharge</span></div>
       <div class="mk-two"><div><h4>PTF · day-ahead (GÖP) · ${today ? 'today, 24 h published' : 'D+1, published'}</h4>${hourBars(day, 'ptf', { hNow: today ? hNow : -1, marks: Object.fromEntries([...plan.cheap.map(h => [h, 'chg']), ...plan.dear.map(h => [h, 'dis'])]) })}</div>
         <div><h4>SMF · realized (DGP) · ${pub ? `up to ${hourRange(pubH)}` : today ? 'no hour published yet' : 'D+1 not realized yet'}</h4>${hourBars(day, 'smf', { hNow: today ? hNow : -1, upTo: pubH })}</div></div>
-      <p class="dsub">${esc(MARKET.source)}. Prices in ${MARKET.currency}, delivery hours in Europe/Istanbul. PTF is shown for the whole published day; realized SMF and GİP AOF end at the last published delivery hour (assumed 15 min after the hour), later hours stay empty. System direction = EPİAŞ "Sistem Yönü" (YAL = Yük Alma, energy deficit · YAT = Yük Atma, energy surplus). The arbitrage plan uses the whole day's PTF; planned hours stay in the plan after they pass. Synthetic data until the API is connected.</p>
+      <p class="dsub">${esc(day.synthetic ? MARKET.source : day.source)}. Prices in ${MARKET.currency}, delivery hours in Europe/Istanbul. PTF is shown for the whole published day; realized SMF and GİP AOF end at the last published delivery hour (assumed 15 min after the hour), later hours stay empty. Missing hours are not published yet (shown as —). The arbitrage plan uses the whole day's PTF; planned hours stay in the plan after they pass.</p>
       <details class="mk-det"><summary>Hourly table · prices and portfolio energy</summary><div class="tblwrap"><table class="dt mk-tbl"><thead><tr><th>Hour</th><th>PTF</th><th>GİP AOF</th><th>SMF</th><th class="tl">System direction</th><th>GÖP vol. MWh</th><th class="tl">Plan</th>${today ? '<th>Portfolio MWh</th><th>Value TL</th>' : ''}</tr></thead><tbody>
       ${day.hours.map(x => `<tr class="${today && x.h === hNow ? 'focus' : today && x.h > hNow ? 'future' : ''}"><td>${hourRange(x.h)}</td><td>${tl(x.ptf)}</td><td>${isPub(x.h) ? tl(x.gip) : '—'}</td><td>${isPub(x.h) ? tl(x.smf) : '—'}</td><td class="txt ${isPub(x.h) ? 'dir-' + x.dir : ''}">${isPub(x.h) ? dirText(x.dir) : '—'}</td><td>${tl(x.ptfVolMWh)}</td>
         <td class="txt">${plan.cheap.includes(x.h) ? '<span class="tag c-info">PLANNED CHARGE</span>' : plan.dear.includes(x.h) ? '<span class="tag c-warn">PLANNED DISCHARGE</span>' : ''}</td>${today ? `<td>${x.h <= hNow ? (hasH[x.h] ? f(perH[x.h], 2) : '—') : ''}</td><td>${x.h <= hNow ? (hasH[x.h] ? tl(perH[x.h] * x.ptf) : '—') : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div></details>`;

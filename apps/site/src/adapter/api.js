@@ -22,7 +22,16 @@ export function setToken(token) {
 /**
  * Sorgu — tek HTTP çağrısı; hata durumunda status'lu Error fırlatır.
  * `token: null` verilirse Authorization başlığı gönderilmez (login).
+ *
+ * 401 + geçerli token varken oturum düşmüştür: token silinir ve kayıtlı
+ * `onUnauthorized` handler çağrılır (UI login diyaloğunu açar). Böylece token
+ * süresi dolunca ekran sessizce takılı kalmaz.
  */
+let unauthorizedHandler = null;
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = typeof handler === "function" ? handler : null;
+}
+
 export async function request(path, { method = "GET", body, headers = {}, token = getToken() } = {}) {
   const res = await fetch(path, {
     method,
@@ -43,6 +52,14 @@ export async function request(path, { method = "GET", body, headers = {}, token 
     }
   }
   if (!res.ok) {
+    if (res.status === 401 && token) {
+      setToken(null);
+      try {
+        unauthorizedHandler?.();
+      } catch {
+        // handler hatası isteği etkilemez
+      }
+    }
     const message = (data && typeof data === "object" && data.error) || `${res.status} ${res.statusText}`;
     const err = new Error(typeof message === "string" ? message : JSON.stringify(message));
     err.status = res.status;

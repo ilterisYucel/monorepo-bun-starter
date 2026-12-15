@@ -3,9 +3,11 @@
  * Replace `sim` with the EMS backend API (getState / command / operate / resolveFault / confirmManual).
  */
 import { SITE_TOPOLOGY as TOPO } from '../src/topology.js';
+import { unitPcsText, pcsLabel, trText } from '../src/topology.js';
 import { PROJECTS, activateTopology, SOURCE_TYPES, sourceLayout, plantLayout, COLLECTOR_LIMIT_MW } from '../src/projects.js';
 import { createPlant } from './plant.js';
 import { createLivePlant } from '../src/adapter/live-plant.js';
+import { pcsBankGroups, pcsReady, pcsGroupCap, pcsGroupEnergy } from '../src/adapter/pcs-groups.js';
 import * as RS from '../src/regsrc.js';
 const { rv } = RS;
 import { createPlantView } from './plant-view.js';
@@ -14,7 +16,8 @@ import { cellSvg, rmuSvg } from '../src/sg-svg.js';
 import { createTrendChart } from '../src/charts.js';
 import { icon } from '../src/icons.js';
 import { MANEUVERS, RULES, OP_TABS } from '../src/maneuvers.js';
-import { getMarketDay, dirText, lastPublishedHour, hourRange } from '../src/market.js';
+import { hhmm, timeOfDay } from '../src/clock.js';
+import { getMarketDay, dirText, lastPublishedHour, hourOf, hourRange } from '../src/market.js';
 import { BSC_REGISTERS, BSC_RACK_REGISTERS, BSC_POLL_PLAN, rackAddr, BSC_DEVICE } from '../src/registers/lges-flex-bsc-jf1.js';
 import { PCS_REGISTERS, PCS_POLL_PLAN, PCS_DEVICE, hex } from '../src/registers/wattox-mpcs.js';
 import { DEFAULT_MAPPING, defaultDevices } from '../src/registers/default-mapping.js';
@@ -26,12 +29,12 @@ import { createMarketView, pqChart, hourBars } from './market-view.js';
 import { createHomeView } from './home-view.js';
 import { createHistoryView } from './history-view.js';
 import { login as backendLogin, logout as backendLogout, session as backendSession } from '../src/adapter/auth.js';
+import { setUnauthorizedHandler } from '../src/adapter/api.js';
 import { primeMarket } from '../src/adapter/market.js';
 
 const L = TOPO.limits;
 const $ = id => document.getElementById(id);
 const f = (v, d = 1) => Number.isFinite(v) ? (Math.round(v * 10 ** d) / 10 ** d).toFixed(d) : '—';
-const hhmm = s => `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const setHTML = (el, html) => { if (el && el._h !== html) { el.innerHTML = html; el._h = html; } };
 const store = { get(k, d) { try { const v = localStorage.getItem('gdpms.' + k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('gdpms.' + k, JSON.stringify(v)); } catch {} } };
@@ -97,7 +100,7 @@ function srcForId(id) {
   if (/^nm\d+_auxTxt$/.test(id)) return RS.nomap('AUX panel network analyzer (400 V)', 'active power');
   if ((m = /^nm\d+_fd([AB])txt$/.exec(id))) return RS.nomap(`${TOPO.feeders[m[1]].cell} protection relay`, 'feeder active power');
   if ((m = /^nm\d+_(H\d\d)I$/.exec(id))) return RS.nomap(`${m[1]} protection relay · CT`, 'phase current');
-  const un = +($('bxSvg')?.dataset.key ?? 'u0').slice(1);
+  const un = parseInt(($('bxSvg')?.dataset.key ?? 'u0').slice(1), 10);
   if ((m = /^bx-r(\d)-(\d)t([1-4])$/.exec(id))) { const b = ['A', 'B'][+m[1]], r = +m[2] + 1; return RS.rack(un, b, r, { 1: 'rack.soc', 2: 'rack.v', 3: 'rack.i', 4: 'rack.tMax' }[m[3]]); }
   if ((m = /^bx-(dcv|dci|pv|cbt|imd)(\d)$/.exec(id))) { const b = ['A', 'B'][+m[2]]; return { dcv: B(un, b, 'bank.vdc'), dci: B(un, b, 'bank.idc'), pv: Pc(un, b, 'pcs.p'), cbt: Pc(un, b, 'pcs.dcCB'), imd: RS.aux('IMD', `IMD-${un}${b}`, 'imd.insulation_resistance') }[m[1]]; }
   const n0 = A.plant.stations[A.k].sim.unitNumbers()[0], poiDev = A.plant.layout.collector ? `${A.plant.layout.collector} Q02 metering · energy meter` : 'H03 metering · energy meter';
@@ -149,7 +152,8 @@ const gate = createManualGate({ esc: v => esc(v), onChange: (k, on, what) => { s
 const gated = key => (gate.on(key) ? '' : `disabled title='${GATE_TITLE}'`);
 const devices = createDevicesView({ $, sim, gate });
 const market = createMarketView({ $ });
-const hist = createHistoryView({ $, fmtT: t => `${dmy(t)} ${hhmm(((t % 86400) + 86400) % 86400)}`, project: () => A.plant?.P?.id ?? 'GD' });
+const hist = createHistoryView({ $, fmtT: t => `${dmy(t)} ${hhmm(t)}`, project: () => A.plant?.P?.id ?? 'GD',
+  pcsFam: () => (TOPO.unit.pcsType === 'pe-bci' ? 'pe' : 'pcs'), mvId: () => TOPO.mvDeviceId ?? 'DEMO-MV-1' });
 const home = createHomeView({ $, plants, market, open: pi => { activate(pi, 0); go('plant'); } });
 const plantView = createPlantView({ $ });
 document.querySelector('.pnew-sm .ki').innerHTML = icon('plus', { size: 18 });
@@ -216,6 +220,8 @@ function renderTop(s) {
 }
 
 /* ════════ compact status (sticky header) ════════ */
+/** Highest Σ PCS power an operator can enter: installed PCS power, never above the licensed connection power. */
+const maxSp = () => (LIVE ? Math.min(A.plant.P.connMW, A.plant.layout.bessMW) : 31);
 function renderTopStat(s) {
   const sum = sim.summary(), P = s.program, mode = s.site.status !== 'Ready' ? s.site.status : !P ? 'Standby' : P.phase === 'rest' ? 'Rest' : P.dir === 'chg' ? 'Charging' : 'Discharging';
   const act = s.faults.filter(x => x.state === 'active');
@@ -225,12 +231,10 @@ function renderTopStat(s) {
 }
 /* ════════ project data strip ════════ */
 function renderPinfo(s, ps) {
-  const U = TOPO.unit, n = ps.groups, lay = ps.layout, sl = lay.src;
+  const lay = ps.layout, sl = lay.src;
   const it = (l, v, sub = '', src) => `<div><small>${l}</small><b>${src ? rv(v, src) : v}</b>${sub ? `<em>${sub}</em>` : ''}</div>`, u0 = s.units[0].n;
-  setHTML($('pinfo'), `<div class="pi-name"><b>${TOPO.name}</b><small>${TOPO.id} · ${TOPO.location}</small></div>` +
-    it('Connection', `${ps.connMW} MWe`, `POI 34.5 kV${lay.collector ? ' · ' + lay.collector : ''}`) +
-    it('Main source', sl.type === 'none' ? 'Standalone BESS' : `${SOURCE_TYPES[sl.type].short} ${f(sl.cap, 0)} ${sl.capUnit}`, sl.type === 'none' ? 'no generation' : `${sl.units} × ${f(sl.unitMVA, 1)} MVA · ${f(ps.src.p, 1)} MW now`, RS.model('project configuration (site config)')) +
-    it('BESS energy', `${f(n * U.containerMWh, 1)} MWh`, `${n} × ${U.container} ${f(U.containerMWh, 3)} MWh`) + it('PCS', `${n * 2} × ${f(U.pcsKVA / 1000, 3)} MVA`, `1725 kVA · ${ps.stations.length} BESS MV station${ps.stations.length > 1 ? 's' : ''}`) +
+  const source = sl.type === 'none' ? 'Standalone BESS' : `${SOURCE_TYPES[sl.type].short} ${f(sl.cap, 0)} ${sl.capUnit} · ${sl.units} × ${f(sl.unitMVA, 1)} MVA · ${f(ps.src.p, 1)} MW now`;
+  setHTML($('pinfo'), `<div class="pi-name"><b>${TOPO.name}</b><small>${TOPO.id} · ${TOPO.location}</small><span class="pi-tags"><em title="Connection">${ps.connMW} MWe · POI 34.5 kV${lay.collector ? ` · ${lay.collector}` : ''}</em><em title="Main source">${rv(source, RS.model('project configuration (site config)'))}</em></span></div>` +
     it('Plant POI', `${f(ps.poi, 1)} MW`, ps.layout.src.type !== 'none' && ps.control.mode === 'peak' ? `peak shaving ${ps.control.peakMW} MW` : 'manual · Charge / Discharge', (ps.layout.collector ? RS.nomap(`${ps.layout.collector} Q02 metering`, 'active power at the POI meter') : RS.calc('POI = ΣPCS active power × η − AUX (H03 meter map not supplied)', [RS.pcs(u0, 'A', 'pcs.p'), RS.aux('AUXM', `PM5340-${u0}`, 'auxm.active_power_total')]))) +
     it('Available now', `${f(ps.avD, 1)} / ${f(ps.avC, 1)} MW`, 'dis / chg at POI · groups in service', RS.calc('Σ min(PCS max, BSC limit) of available groups, minus losses and AUX', [RS.bsc(u0, 'A', 'bank.disLimit'), RS.bsc(u0, 'A', 'bank.chgLimit'), RS.pcs(u0, 'A', 'pcs.allowDis')])) + it('Dischargeable', `${f(ps.eDis, 1)} MWh`, `to SOC ${L.socMin} %`, RS.calc('Σ (SOC − 3.5 %) × bank energy × SOH', [RS.bsc(u0, 'A', 'bank.soc'), RS.bsc(u0, 'A', 'bank.soh')])) +
     it('AUX load', `${f(s.aux.kW, 1)} kW`, `${esc(TOPO.station.name.toLowerCase())}`, RS.nomap('AUX panel network analyzer (400 V)', 'total active power')) +
@@ -274,7 +278,7 @@ function kpis(s) {
     tile(icon('battery', { level: soc / 100 }), 'Average SOC', `${f(soc)} %`, `${f(SUM.eNow)} MWh · ${live.length} / ${s.units.length} groups in service`, '', RS.calc('average of BSC SOC over the groups in service (energised, not earthed) – isolated / maintenance groups excluded', [RS.bsc(u0, 'A', 'bank.soc')])) +
     tile(icon('health'), 'SOH', `${fv(sohAvg)} %`, `Min ${fv(sohMin)} % · BESS#${sohU?.n ?? '—'}`, '', all2('bank.soh', 'average of BSC SOH')) +
     tile(icon('thermo'), 'Cell temperature', `${fv(tmax)} °C`, tmin < L.tempMin ? `Min ${fv(tmin)} °C · BESS#${tminU?.n ?? '—'}` : `BESS#${tmaxU?.n ?? '—'} · band ${L.tempMin}–${L.tempMax} °C`, tmax > L.tempMax ? 'k-alarm' : tmin < L.tempMin ? 'k-cold' : '', all2('bank.tmax', 'max of BSC max pack temperature')) +
-    tile(icon('units'), 'Availability', `${avail} / ${s.units.length} groups`, `${run} / ${s.units.length * 2} PCS running`, '', RS.calc('PMS permissives per group (BSC state, PCS state, MV path, faults, temperature)', [RS.bsc(u0, 'A', 'bank.state'), RS.pcs(u0, 'A', 'pcs.state')])) +
+    tile(icon('units'), 'Availability', `${avail} / ${s.units.length} groups`, `${run} / ${s.units.reduce((a, x) => a + (x.pcs?.length || 2), 0)} PCS running`, '', RS.calc('PMS permissives per group (BSC state, PCS state, MV path, faults, temperature)', [RS.bsc(u0, 'A', 'bank.state'), RS.pcs(u0, 'A', 'pcs.state')])) +
     tile(icon('bell'), 'Active faults', `${act.length}`, act.length ? `${crit} critical · ${act.length - crit} other` : 'None', crit ? 'k-alarm' : act.length ? 'k-warn' : '', RS.calc('PMS fault list from BSC diagnosis, PCS fault words, FSS / gas inputs', [RS.bsc(u0, 'A', 'bank.info'), RS.pcs(u0, 'A', 'pcs.faultWord')])));
 }
 
@@ -302,10 +306,10 @@ function renderDetail(s) {
   const tsv = t => (t > L.tempMax ? 'alarm' : t < L.tempMin ? 'cold' : '');
   setHTML($('detail'), `
     <div class="dh"><h3>BESS#${u.n}${(() => { const pm = /^u\d+:(\w+)(?::(\w))?/.exec(tg); return pm ? ` · ${PART_TXT[pm[1]] ?? pm[1]}${pm[2] ? ' ' + pm[2] : ''}` : ''; })()}</h3>${tag(st.sev, st.text)}${detBtn(/^u\d+/.test(tg) ? tg : 'u' + u.n)}</div>
-    <p class="dsub">Feeder ${u.feeder} · position ${u.row + 1} · ${TOPO.unit.container} ${f(TOPO.unit.containerMWh, 3)} MWh · 2 × ${TOPO.unit.pcsKVA} kVA PCS · TR ${TOPO.unit.trKVA} kVA ${TOPO.unit.trRatio}</p>
+    <p class="dsub">Feeder ${u.feeder} · position ${u.row + 1} · ${TOPO.unit.container} ${f(TOPO.unit.containerMWh, 3)} MWh · ${unitPcsText(TOPO.unit)} · TR ${trText(TOPO.unit)} ${TOPO.unit.trRatio}</p>
     <div><div class="fh"><h4>RMU positions</h4><button type="button" class="btn sm" data-dlg="U${u.n}" ${gated('rmu:' + u.n)}>${icon('breaker', { size: 16 })}Operate MV Cell</button></div><div class="mgate-row">${gate.html('rmu:' + u.n, `BESS#${u.n} RMU`)}</div><div class="pos">${pos('H01', 'LBS', u.rmu.H01)}${pos('H02', 'CB', u.rmu.H02, true)}${pos('H03', 'LBS', u.rmu.H03)}<div class="${u.rmu.es ? 'earth' : ''}"><small>ES · Earth</small><b>${u.rmu.es ? 'Closed' : 'Open'}</b></div></div></div>
-    <div><h4>PCS · 1725 kVA</h4><table class="dt"><thead><tr><th></th><th>State</th><th>P MW</th><th>AC V</th><th>IGBT °C</th></tr></thead><tbody>
-      ${u.pcs.map(p => `<tr><td>PCS-${u.n}${p.id}</td>${td(rv(p.limited && isRun(p) ? 'Limited 50 %' : (PCS_TEXT[p.state] ?? '—').charAt(0) + (PCS_TEXT[p.state] ?? '').slice(1).toLowerCase(), RS.pcs(u.n, p.id, 'pcs.state')), p.state === 'fault' ? 'alarm' : p.limited && isRun(p) ? 'warn' : '')}<td>${rv(isRun(p) ? (p.state === 'chg' ? '−' : '') + f(p.pMW, 2) : '0.00', RS.pcs(u.n, p.id, 'pcs.p'))}</td><td>${rv(f(p.vac, 0), RS.pcs(u.n, p.id, 'pcs.vac'))}</td>${td(rv(f(p.igbtC, 0), RS.pcs(u.n, p.id, 'pcs.igbt')), p.igbtC >= 80 ? 'alarm' : '')}</tr>`).join('')}
+    <div><h4>${TOPO.unit.pcsName}</h4><table class="dt"><thead><tr><th></th><th>State</th><th>P MW</th><th>AC V</th><th>${TOPO.unit.pcsPerUnit === 1 ? 'Module' : 'IGBT'} °C</th></tr></thead><tbody>
+      ${u.pcs.map(p => `<tr><td>${pcsLabel(TOPO.unit, u.n, p.id)}</td>${td(rv(p.limited && isRun(p) ? 'Limited 50 %' : (PCS_TEXT[p.state] ?? '—').charAt(0) + (PCS_TEXT[p.state] ?? '').slice(1).toLowerCase(), RS.pcs(u.n, p.id, 'pcs.state')), p.state === 'fault' ? 'alarm' : p.limited && isRun(p) ? 'warn' : '')}<td>${rv(isRun(p) ? (p.state === 'chg' ? '−' : '') + f(Math.abs(p.pMW), 2) : '0.00', RS.pcs(u.n, p.id, 'pcs.p'))}</td><td>${rv(f(p.vac, 0), RS.pcs(u.n, p.id, 'pcs.vac'))}</td>${td(rv(f(p.igbtC, 0), RS.pcs(u.n, p.id, 'pcs.igbt')), p.igbtC >= 80 ? 'alarm' : '')}</tr>`).join('')}
     </tbody></table></div>
     <div><h4>Battery sections · Flex BSC</h4><table class="dt"><thead><tr><th></th><th>Bank A</th><th>Bank B</th></tr></thead><tbody>
       ${row('BSC state (30036)', b => b.bscStateText, b => (b.bscState !== 3 ? 'warn' : ''), bs('bank.state'))}
@@ -360,14 +364,13 @@ const scopeChips = (s, set, name, filter = () => true) => s.units.map(u => {
 }).join('');
 /* ── branch (feeder) dispatch: MV station → feeder (H04 / H05 …) → BESS groups → PCS ──
  * Shared by FL-02 charge / discharge and FL-03 standby; other maneuvers reuse branchModel / branchPicker. */
-const PCS_READY = (u, i) => { const p = u.pcs[i]; return p.state !== 'fault' && p.state !== 'off' && u.banks[i].online > 0; };
 function branchModel(dir = 'dis') {
   const PMAX = TOPO.unit.pcsMaxMW;
   return A.plant.stations.map((st, k) => {
     const ss = k === A.k ? sim.getState() : st.sim.getState(), elig = new Set(st.sim.eligibleGroups());
     return { k, st, name: ss.stationName ?? st.topo.station.name, feeders: Object.entries(st.topo.feeders).map(([f, fd]) => {
       const units = fd.units.map(n => ss.units.find(u => u.n === n)).filter(Boolean).map(u => ({ u, n: u.n, ok: elig.has(u.n),
-        pcs: u.pcs.map((p, i) => ({ id: `PCS-${u.n}${p.id}`, ready: PCS_READY(u, i), cap: Math.min(PMAX * (p.limited ? 0.5 : 1), dir === 'chg' ? u.banks[i].chgLimit : u.banks[i].disLimit), soc: u.banks[i].soc, mwh: u.banks[i].cap })) }));
+        pcs: pcsBankGroups(u).map(g => ({ id: pcsLabel(TOPO.unit, u.n, g.pcs.id), ready: pcsReady(u, g), cap: pcsGroupCap(g, PMAX, dir), ...pcsGroupEnergy(g) })) }));
       return { key: `${k}:${f}`, f, cell: fd.cell, units };
     }) };
   });
@@ -385,6 +388,26 @@ const DAYS = 86400;
 const tod = v => { const [h, m] = String(v || '0:0').split(':').map(Number); return (h || 0) * 3600 + (m || 0) * 60; };
 const dayTxt = (t, now) => { const d = Math.floor(t / DAYS) - Math.floor(now / DAYS); return `${d === 0 ? 'today' : d === 1 ? 'tomorrow' : d > 1 ? `D+${d}` : 'past'} ${dm(t)}`; };
 function fl02Times(F, now) {
+  // LIVE: `now` gerçek epoch (UTC tabanlı); gün/saat seçimleri YEREL saattir.
+  // UTC gün başlangıcı + yerel HH:MM karışımı 3 saatlik kayma üretiyordu
+  // (End time → timer 3 saat sonra). Yerel Date ile hesapla.
+  if (LIVE) {
+    const hm = v => { const [h, m] = String(v || '0:0').split(':').map(Number); return [h || 0, m || 0]; };
+    let startAt = Math.floor(now);
+    if (F.start === 'at') {
+      const st = new Date(now * 1000);
+      st.setDate(st.getDate() + (F.stDay || 0));
+      const [sh, sm] = hm(F.stT);
+      st.setHours(sh, sm, 0, 0);
+      startAt = Math.floor(st.getTime() / 1000);
+    }
+    const en = new Date(now * 1000);
+    en.setDate(en.getDate() + (F.endDay || 0));
+    const [eh, em] = hm(F.endT);
+    en.setHours(eh, em, 0, 0);
+    const endAt = Math.floor(en.getTime() / 1000);
+    return { startAt, endAt, startOk: F.start === 'now' || startAt > now + 30, endOk: F.stop !== 'time' || endAt > startAt + 60 };
+  }
   const d0 = Math.floor(now / DAYS) * DAYS;
   const startAt = F.start === 'now' ? now : d0 + F.stDay * DAYS + tod(F.stT);
   const endAt = d0 + F.endDay * DAYS + tod(F.endT);
@@ -426,7 +449,7 @@ function rqHtml(F, sp) {
   const r = rqCalc(F, sp);
   return `<div class="rqbox"><div><b>Reactive power</b>
     <table class="dt"><tbody><tr><td class="txt">Per PCS · requested</td><td>P ${f(r.pE, 3)} MW · Q ${r.qTxt(r.qE)} MVAr · S ${f(r.sE, 3)} MVA</td></tr>
-      <tr><td class="txt">Per PCS · applied (S05 ${['proportional', 'P first', 'Q first'][F.prio]})</td><td class="${r.over ? 'sev-warn' : ''}">P ${f(r.pA, 3)} MW · Q ${r.qTxt(r.qA)} MVAr · S ${f(r.sA, 3)} / 1.725 MVA${r.over ? ' · limited' : ''}</td></tr>
+      <tr><td class="txt">Per PCS · applied (S05 ${['proportional', 'P first', 'Q first'][F.prio]})</td><td class="${r.over ? 'sev-warn' : ''}">P ${f(r.pA, 3)} MW · Q ${r.qTxt(r.qA)} MVAr · S ${f(r.sA, 3)} / ${TOPO.unit.pcsMaxMW} MVA${r.over ? ' · limited' : ''}</td></tr>
       <tr><td class="txt">PCS write (ref. map)</td><td>${F.rq === 'q' ? `S04 = 0 · S07 = ${f(r.qE * 1000, 0)} kVar` : `S04 = 1 · S08 = ${(F.pfSide === 'lag' ? 1 : -1) * Math.round(F.pf * 1000)}`} · S05 = ${F.prio}${F.ramp !== '' ? ` · S11 = ${F.ramp}` : ''}</td></tr>
       <tr><td class="txt">Σ at the PCS (${r.N} PCS)</td><td>P ${f(r.pA * r.N, 2)} MW · Q ${r.qTxt(r.qA * r.N)} MVAr · <b>S ${f(r.sTot, 2)} MVA</b> · PF ${f(r.sTot ? r.pA * r.N / r.sTot : 1, 3)}</td></tr>
       <tr><td class="txt">TEİAŞ P–Q (BU Art. 11, Şekil 6)</td><td class="${r.teiasOk ? '' : 'sev-alarm'}">P ${f(r.Ppu, 2)} pu · Q ${f(r.Qpu, 2)} pu of ${r.PN} MW · ${r.teiasOk ? 'inside' : 'OUTSIDE'} the capability area</td></tr></tbody></table>
@@ -437,9 +460,15 @@ function rqHtml(F, sp) {
 function branchLimitsHtml(set) {
   const PMAX = TOPO.unit.pcsMaxMW; let chg = 0, dis = 0, pc = 0, pd = 0, nB = 0, nOff = 0, n0 = null;
   A.plant.stations.forEach((st, k) => { const ss = k === A.k ? sim.getState() : st.sim.getState(), elig = new Set(st.sim.eligibleGroups());
-    ss.units.filter(u => set.has(u.n) && elig.has(u.n)).forEach(u => u.banks.forEach((b, i) => { n0 ??= u.n;
-      if (!b.online) { nOff++; return; } nB++; chg += b.chgLimit; dis += b.disLimit;
-      if (PCS_READY(u, i)) { const m = PMAX * (u.pcs[i].limited ? 0.5 : 1); pc += Math.min(m, b.chgLimit); pd += Math.min(m, b.disLimit); } })); });
+    ss.units.filter(u => set.has(u.n) && elig.has(u.n)).forEach(u => { n0 ??= u.n;
+      u.banks.forEach(b => { if (!b.online) { nOff++; return; } nB++; chg += b.chgLimit ?? 0; dis += b.disLimit ?? 0; });
+      pcsBankGroups(u).forEach(g => { if (!pcsReady(u, g)) return;
+        const cap = PMAX * (g.pcs.limited ? 0.5 : 1);
+        const cg = g.banks.filter(b => b.online).reduce((a, b) => a + (b.chgLimit ?? 0), 0);
+        const dg = g.banks.filter(b => b.online).reduce((a, b) => a + (b.disLimit ?? 0), 0);
+        if (cg > 0) pc += Math.min(cap, cg);
+        if (dg > 0) pd += Math.min(cap, dg); });
+    }); });
   if (!nB && !nOff) return '';
   const src = id => RS.calc(`Σ BSC ${id === 'bank.chgLimit' ? '30063 charge' : '30065 discharge'} power limit of the selected groups`, [RS.bsc(n0, 'A', id)]);
   return `<div><small>Selected · BSC online</small><b class="num">${nB}</b><em>${nOff ? `${nOff} BSC without online racks – no limit reported` : 'all battery sections online'}</em></div>
@@ -477,7 +506,7 @@ function buildForm() {
     <div class="fs"><h4>2 · Direction and power</h4>
       <div class="params">
         <div class="fld"><span>Direction</span><div class="seg" role="group" aria-label="Direction"><button type="button" data-dir="chg" aria-pressed="${F.dir === 'chg'}">${icon('chg', { size: 15 })}Charge</button><button type="button" data-dir="dis" aria-pressed="${F.dir === 'dis'}">${icon('dis', { size: 15 })}Discharge</button></div></div>
-        <label class="fld"><span>Total active power · Σ PCS (MW)</span><span class="inl"><input id="fSp" type="number" min="0" step="0.5" value="${F.sp}"><input id="fSpR" type="range" min="0" max="31" step="0.5" value="${F.sp}" aria-label="Active power"></span><small id="fAvail"></small></label>
+        <label class="fld"><span>Total active power · Σ PCS (MW)</span><span class="inl"><input id="fSp" type="number" min="0" step="0.5" value="${F.sp}"><input id="fSpR" type="range" min="0" max="${maxSp()}" step="0.5" value="${F.sp}" aria-label="Active power"></span><small id="fAvail"></small></label>
         <div class="fld"><span>Start</span><div class="seg" role="group" aria-label="Start"><button type="button" data-start="now" aria-pressed="${F.start === 'now'}">Now</button><button type="button" data-start="at" aria-pressed="${F.start === 'at'}">Scheduled</button></div>
           ${F.start === 'at' ? `<span class="inl"><select id="fStDay" aria-label="Start day"><option value="0" ${F.stDay === 0 ? 'selected' : ''}>Today</option><option value="1" ${F.stDay === 1 ? 'selected' : ''}>Tomorrow</option><option value="2" ${F.stDay === 2 ? 'selected' : ''}>D+2</option></select><input id="fStT" type="time" value="${F.stT}" aria-label="Start time"></span><small>Site clock · permissives are checked again at the start time</small>` : ''}</div>
         <div class="fld"><span>Stop when</span><div class="seg" role="group" aria-label="Stop condition"><button type="button" data-stopm="soc" aria-pressed="${F.stop === 'soc'}">Target SOC</button><button type="button" data-stopm="time" aria-pressed="${F.stop === 'time'}">End time</button><button type="button" data-stopm="energy" aria-pressed="${F.stop === 'energy'}">Energy</button></div>
@@ -487,7 +516,7 @@ function buildForm() {
         <p class="dsub">Reactive power / power factor is set in Advanced Operations › Reactive Power / PF Control.</p>
 
       </div><div class="expect" id="fExpect"></div><p class="dsub" id="fDispatch"></p></div>
-    </fieldset><div class="fs"><h4>Ramp &amp; rest time <small class="dsub">apply to manual and scenario operation</small></h4><div class="params"><label class="fld"><span>Ramp · S11 (optional)</span><span class="inl"><input id="fRamp" type="number" min="10" max="30000" step="10" value="${F.ramp}" placeholder="10000"></span><small>Raw value 10–30000, default 10000 (map unit "1 % Pn/s" – scaling to confirm with the PCS vendor)</small></label><label class="cb"><input type="checkbox" id="parRestOn" ${sim.params().restOn ? 'checked' : ''} ${can('configure') ? '' : 'disabled'}>Apply rest time</label>
+    </fieldset><div class="fs"><h4>Ramp &amp; rest time <small class="dsub">apply to manual and scenario operation</small></h4><div class="params"><label class="fld"><span>Ramp · güç değişim hızı (optional)</span><span class="inl"><input id="fRamp" type="number" min="1" max="100" step="1" value="${F.ramp}" placeholder="100"><em class="u">%/s</em></span><small>PE 207/208 · Enable Slope Ramp + Ramp Rate Up/Down — nominal gücün saniyedeki yüzdesi (1–100, default 100 %/sn)</small></label><label class="cb"><input type="checkbox" id="parRestOn" ${sim.params().restOn ? 'checked' : ''} ${can('configure') ? '' : 'disabled'}>Apply rest time</label>
       <label class="fld"><span>Rest time (hours)</span><span class="inl"><input id="parRest" type="number" min="0.25" max="24" step="0.25" value="${sim.params().restH}" ${sim.params().restOn && can('configure') ? '' : 'disabled'}><em class="u">h</em></span><small>${sim.params().restOn ? `After a full charge or discharge the group rests ${f(sim.params().restH, 2)} h before it is released again.` : 'Off: after a full charge / discharge the groups go straight to standby.'}</small></label></div></div>
     <fieldset class="man" ${A.plant.control.mode !== 'manual' ? 'disabled' : ''}><div class="fs"><h4>3 · Permissives</h4><div id="fPerm"></div></div>
     <div class="fs send"><p class="summary" id="fSummary"></p><div id="fProgWarn"></div><button type="button" class="btn btn-primary" data-run="chgdis">Send command</button><div id="fConfirm"></div><p class="okmsg" id="fMsg"></p></div></fieldset>`;
@@ -574,7 +603,7 @@ function marketUpdate(m) {
   document.querySelectorAll('.rule[data-rid]').forEach(e => e.classList.toggle('hit', e.dataset.rid === ps.rule));
   const pk = `${Math.floor(ps.t / 60)}`; if ($('mkPoc') && $('mkPoc')._k !== pk) { $('mkPoc')._k = pk; setHTML($('mkPoc'), pocChart(ps)); }
   if (m.market !== 'arb' || !$('mkPtf')) return;
-  const day = getMarketDay(Math.floor(ps.t / 86400)), h0 = Math.floor((ps.t % 86400) / 3600);
+  const day = getMarketDay(Math.floor(ps.t / 86400)), h0 = hourOf(ps.t);
   const pubH = lastPublishedHour(ps.t);
   const marks = sig => Object.fromEntries(day.hours.filter(x => sig !== 'smf' || x.h <= pubH).map(x => { const r = C.rules.find(r => r.on && r.sig === sig && (r.op === '<' ? x[sig] < r.val : x[sig] > r.val)); return [x.h, r?.act]; }).filter(x => x[1]));
   const key = `${h0}|${pubH}|${JSON.stringify(C.rules)}`; if ($('mkPtf')._k === key) return; $('mkPtf')._k = key;
@@ -633,7 +662,7 @@ function updateForm(s) {
     const tgt = F.target === '' ? (F.dir === 'chg' ? L.socMax : L.socMin) : +F.target;
     const rows = model.flatMap(S => S.feeders.map(Fd => { const ps = sp.pcs.filter(p => p.f === Fd.key); const xr = X.rows.filter(r => r.f === Fd.key), a0 = xr.reduce((a, r) => a + r.soc, 0) / (xr.length || 1), a1 = xr.reduce((a, r) => a + r.after, 0) / (xr.length || 1);
       return ps.length ? `<tr><td class="txt"><b>${Fd.cell} · Feeder ${Fd.f}</b>${model.length > 1 ? `<small>${esc(S.name.replace('BESS MV STATION', 'St.'))}</small>` : ''}</td><td class="txt">BESS#${[...new Set(ps.map(p => p.n))].join(', #')}</td><td>${ps.length}</td><td>${f(sp.each, 3)}</td><td><b>${f(sp.each * ps.length, 2)}</b></td><td>${f(a0)} → <b>${f(a1)}</b> %</td></tr>` : ''; })).join('');
-    $('fDispatch').innerHTML = sp.pcs.length ? `<b>${f(F.sp, 2)} MW ÷ ${sp.pcs.length} PCS = ${f(sp.each, 3)} MW per PCS</b> (S06 ${F.dir === 'chg' ? '−' : ''}${f(sp.each * 1000, 0)} kW each).${sp.capped.length ? ` <span class="c-warn">${sp.capped.length} PCS limited by the BSC ${F.dir === 'chg' ? 'charge' : 'discharge'} limit – their remainder is shared by the others in the same station.</span>` : ''}
+    $('fDispatch').innerHTML = sp.pcs.length ? `<b>${f(F.sp, 2)} MW ÷ ${sp.pcs.length} PCS = ${f(sp.each, 3)} MW per PCS</b> (${TOPO.unit.pcsType === 'pe-bci' ? `BCI 77 P Ref ${F.dir === 'chg' ? '+' : '−'}${f(sp.each / TOPO.unit.pcsMaxMW * 100, 1)} %` : 'S06'} ${F.dir === 'chg' ? '−' : ''}${f(sp.each * 1000, 0)} kW each).${sp.capped.length ? ` <span class="c-warn">${sp.capped.length} PCS limited by the BSC ${F.dir === 'chg' ? 'charge' : 'discharge'} limit – their remainder is shared by the others in the same station.</span>` : ''}
       <div class="tblwrap"><table class="dt brsplit"><thead><tr><th class="tl">Branch</th><th class="tl">Groups</th><th>PCS</th><th>MW / PCS</th><th>Branch MW</th><th>SOC now → after</th></tr></thead><tbody>${rows}<tr class="sum"><td>Total</td><td></td><td>${sp.pcs.length}</td><td></td><td><b>${f(F.sp, 2)}</b></td><td>${f(X.now)} → <b>${f(X.after)}</b> %</td></tr></tbody></table></div>
       ${rqHtml(F, sp)}
       <small>Σ PCS basis: the setpoint is written to the PCS as is; losses and AUX are not added (the H03 / POI reading is lower in discharge and higher in charge by the losses + AUX).</small>` : 'Select at least one branch with an available PCS.';
@@ -699,35 +728,35 @@ function maintTable() {
       <td class="txt">${r.fl.length ? r.fl.map(x => `<button type="button" class="link" data-gofault="${r.k}:${x.id}">${esc(x.id)} · ${esc(x.title.replace(`BESS#${r.u.n} `, ''))}</button>`).join('<br>') : '—'}</td>
       <td>${r.cur ? `<button type="button" class="btn sm" data-maintsel="${r.u.n}">Select</button>` : `<button type="button" class="btn sm" data-st="${r.k}" data-maintsel="${r.u.n}">Go to ${esc(r.st.replace("BESS MV STATION ", "St."))}</button>`}</td></tr>`).join('')}</tbody></table></div>`;
 }
-function runCmd(kind) {
+async function runCmd(kind) {
   const F = ui.form; let r;
   if (kind === 'chgdis') {
     // one FL-02 per MV station: station share = its available PCS × the common per-PCS setpoint
     const model = branchModel(F.dir), sp = branchSplit(model, F.scope, F.sp), byK = new Map();
     sp.pcs.forEach(p => (byK.get(p.k) ?? byK.set(p.k, { n: new Set(), pcs: 0, br: new Set() }).get(p.k)) && (byK.get(p.k).n.add(p.n), byK.get(p.k).pcs++, byK.get(p.k).br.add(model[p.k].feeders.find(x => x.key === p.f).cell)));
     const now = sim.getT(), T2 = fl02Times(F, now), id = `S${Math.round(now)}-${Math.random().toString(36).slice(2, 6)}`;
-    const res = [...byK].map(([k, x]) => {
+    const res = await Promise.all([...byK].map(([k, x]) => {
       const share = x.pcs / sp.pcs.length;   // energy target is shared like the power
       const rc = rqCalc(F, sp);
-      const cmd = { type: 'chgdis', dir: F.dir, sp: x.pcs * sp.each, basis: 'pcs', rq: F.rq === 'none' ? { mode: 'none' } : { mode: F.rq, qEach: rc.qE, pf: (F.pfSide === 'lag' ? 1 : -1) * F.pf, prio: F.prio, ramp: F.ramp === '' ? null : +F.ramp }, branches: [...x.br], target: F.stop === 'soc' && F.target !== '' ? +F.target : undefined, scope: [...x.n],
+      const cmd = { type: 'chgdis', dir: F.dir, sp: x.pcs * sp.each, basis: 'pcs', rq: F.rq === 'none' ? { mode: 'none' } : { mode: F.rq, qEach: rc.qE, pf: (F.pfSide === 'lag' ? 1 : -1) * F.pf, prio: F.prio }, ramp: F.ramp === '' ? null : +F.ramp, branches: [...x.br], target: F.stop === 'soc' && F.target !== '' ? +F.target : undefined, scope: [...x.n],
         stop: F.stop === 'time' ? { kind: 'time', at: T2.endAt } : F.stop === 'energy' ? { kind: 'energy', mwh: F.mwh * share } : { kind: 'soc' } };
       if (F.start !== 'at') return A.plant.stations[k].sim.command(cmd);
       const lbl = `${F.dir === 'chg' ? 'Charge' : 'Discharge'} ${f(cmd.sp, 1)} MW Σ PCS · ${[...x.br].join(' + ')} · ${hhmm(T2.startAt)} ${dayTxt(T2.startAt, now)}${F.stop === 'time' ? ` → ${hhmm(T2.endAt)}` : F.stop === 'energy' ? ` · ${f(cmd.stop.mwh, 1)} MWh` : ` → SOC ${f(F.target === '' ? (F.dir === 'chg' ? L.socMax : L.socMin) : +F.target)} %`}`;
       return A.plant.stations[k].sim.command({ type: 'schedule', id, at: T2.startAt, cmd, label: lbl });
-    });
+    }));
     r = !res.length ? { ok: false, reason: 'No branch with an available PCS selected' } : res.every(x => x.ok) ? { ok: true } : { ok: false, reason: res.filter(x => !x.ok).map(x => x.reason).join(' · ') };
   } else if (kind === 'standby') {
     const byK = new Map(); [...F.standby].forEach(n => { const k = stationOf(n); (byK.get(k) ?? byK.set(k, []).get(k)).push(n); });
-    const res = byK.size ? [...byK].map(([k, sc]) => A.plant.stations[k].sim.command({ type: 'standby', scope: sc })) : A.plant.stations.map(st => st.sim.command({ type: 'standby', scope: [] }));
+    const res = await (byK.size ? Promise.all([...byK].map(([k, sc]) => A.plant.stations[k].sim.command({ type: 'standby', scope: sc }))) : Promise.all(A.plant.stations.map(st => st.sim.command({ type: 'standby', scope: [] }))));
     r = res.every(x => x.ok) ? { ok: true } : res.find(x => !x.ok);
   }
-  else if (kind === 'startup' || kind === 'shutdown') r = sim.command({ type: kind });
-  else if (kind === 'estop') r = sim.command({ type: 'estop', unit: F.unit });
-  else if (kind === 'maintEnter' || kind === 'maintExit') r = sim.command({ type: kind, unit: F.unit });
+  else if (kind === 'startup' || kind === 'shutdown') r = await sim.command({ type: kind });
+  else if (kind === 'estop') r = await sim.command({ type: 'estop', unit: F.unit });
+  else if (kind === 'maintEnter' || kind === 'maintExit') r = await sim.command({ type: kind, unit: F.unit });
   else if (kind === 'calSchedule' || kind === 'calCancel') {
     const s = sim.getState(); let at = s.t;
-    if (F.calWhen === 'at') { const [h, mi] = F.calTime.split(':').map(Number); at = Math.floor(s.t / 86400) * 86400 + h * 3600 + mi * 60; if (at < s.t) at += 86400; }
-    r = F.cal.size ? sim.command({ type: kind, units: [...F.cal], at }) : { ok: false, reason: 'Select at least one group' };
+    if (F.calWhen === 'at') { const [h, mi] = F.calTime.split(':').map(Number); at = s.t - timeOfDay(s.t) + h * 3600 + mi * 60; if (at < s.t) at += 86400; }
+    r = F.cal.size ? await sim.command({ type: kind, units: [...F.cal], at }) : { ok: false, reason: 'Select at least one group' };
   }
   F.confirm = false; F.msg = r.ok ? (kind === 'chgdis' && F.start === 'at' ? 'Scheduled – see Active program.' : 'Command accepted.') : `Rejected: ${r.reason}`;
   render();
@@ -774,7 +803,7 @@ function groupReady(u) {
 const READY_AXES = [['mv', 'MV'], ['bsc', 'BSC'], ['pcs', 'PCS'], ['temp', 'Temp'], ['rest', 'Rest'], ['safe', 'Safety'], ['cal', 'Cal.']];
 function groupChecks(u, s) {
   const has = re => u.blockers.find(w => re.test(w));
-  const pcsOk = u.pcs.filter((p, i) => p.state !== 'fault' && p.state !== 'off' && u.banks[i].online).length;
+  const pcsOk = pcsBankGroups(u).filter(g => pcsReady(u, g)).length;
   const bscOk = u.banks.filter(b => b.online && b.bscState === 3).length;
   const hot = Math.max(...u.banks.map(b => b.tmax)), cold = Math.min(...u.banks.map(b => b.tmin));
   const c = {
@@ -930,7 +959,8 @@ function openDlg(target) { ui.dlg = target; ui.dlgConfirm = null; ui.dlgMsg = ''
 function renderDlg(s) {
   const t = ui.dlg; if (!t) return;
   if (t.startsWith('E')) return renderElecDlg(s, +t.slice(1));
-  if (t.startsWith('H')) return renderHvacDlg(s, t);
+  // HVAC diyalog anahtarı `H<ünite>:<indeks>`; MV hücre kimlikleri (H01/H04/H05) `H` ile başlar ama `:` içermez.
+  if (/^H\d+:/.test(t)) return renderHvacDlg(s, t);
   let title, h = '';
   const act = (a, label, ic, cls = '') => { const k = sim.canOperate(t, a); return `<div class="act"><button type="button" class="btn ${cls}" data-dact="${a}" ${k.ok ? '' : 'disabled'}>${icon(ic, { size: 18 })}${label}${k.ok && k.motor === false ? ' (manual)' : ''}</button>${k.ok ? (k.motor === false ? '<small>No motor operator – switch locally, then confirm here</small>' : '<small>Motorised – remote command</small>') : `<small>${esc(k.reason)}</small>`}</div>`; };
   if (t.startsWith('U')) {
@@ -1103,7 +1133,7 @@ function openTunnel(n) {
     .catch((err) => showError(String(err?.message ?? err)));
 }
 
-function onActivate(e) {
+async function onActivate(e) {
   const T = e.target;
   if (T.closest('[data-signout]')) { signOut(); return; }
   if (T.closest(OPERATE_SEL) && !can('operate')) { flashRO(T.closest(OPERATE_SEL)); return; }
@@ -1208,7 +1238,7 @@ function onActivate(e) {
   if (T.closest('#mapCopy')) { const txt = mappingJSON(); const btn = $('mapCopy'); navigator.clipboard?.writeText(txt).then(() => (btn.textContent = 'Copied'), () => { btn.textContent = 'Copy failed – see console'; console.log(txt); }); return; }
   if (T.closest('#mapReset')) { ui.mapping = Object.fromEntries(DEFAULT_MAPPING.map(m => [m.key, m.register])); store.set('mapping', {}); render(); return; }
   const da = T.closest('[data-dact]'); if (da && !da.disabled) { ui.dlgConfirm = da.dataset.dact; ui.dlgMsg = ''; render(); return; }
-  if (T.closest('[data-dok]')) { const r = sim.operate(ui.dlg, ui.dlgConfirm); ui.dlgMsg = r.ok ? (r.manual ? 'Position confirmed.' : 'Command executed.') : r.reason; ui.dlgConfirm = null; render(); return; }
+  if (T.closest('[data-dok]')) { const r = await sim.operate(ui.dlg, ui.dlgConfirm); ui.dlgMsg = r.ok ? (r.manual ? 'Position confirmed.' : 'Command executed.') : r.reason; ui.dlgConfirm = null; render(); return; }
   if (T.closest('[data-dno]')) { ui.dlgConfirm = null; render(); return; }
   const hvo = T.closest('[data-hvop],[data-hvmode],[data-hvset]'); if (hvo && !hvo.disabled && ui.dlg?.startsWith('H')) {
     const [n, i] = ui.dlg.slice(1).split(':').map(Number);
@@ -1256,14 +1286,14 @@ document.addEventListener('input', e => { if (e.target.id === 'logQ') { ui.logQ 
 document.addEventListener('input', e => {
   const T = e.target, F = ui.form;
   const num = v => parseFloat(String(v).replace(',', '.'));
-  if (T.id === 'fSp' || T.id === 'fSpR') { const v = num(T.value); if (!Number.isNaN(v)) { F.sp = Math.max(0, Math.min(31, v)); (T.id === 'fSp' ? $('fSpR') : $('fSp')).value = F.sp; F.confirm = false; } }
+  if (T.id === 'fSp' || T.id === 'fSpR') { const v = num(T.value); if (!Number.isNaN(v)) { F.sp = Math.max(0, Math.min(maxSp(), v)); (T.id === 'fSp' ? $('fSpR') : $('fSp')).value = F.sp; F.confirm = false; } }
   if (T.id === 'fTgt') { F.target = T.value === '' ? '' : Math.max(L.socMin, Math.min(L.socMax, num(T.value))); F.confirm = false; }
   if (T.id === 'fCalT') F.calTime = T.value;
   if (T.id === 'fStT') { F.stT = T.value; F.confirm = false; }
   if (T.id === 'fQ') { const v = num(T.value); if (!Number.isNaN(v)) F.qMvar = Math.abs(v); F.confirm = false; }
   if (T.id === 'fPf') { const v = num(T.value); if (!Number.isNaN(v)) F.pf = Math.max(0.8, Math.min(1, v)); F.confirm = false; }
   if (T.id === 'fPfSide') { F.pfSide = T.value; F.confirm = false; }
-  if (T.id === 'fRamp') { F.ramp = T.value === '' ? '' : Math.max(10, Math.min(30000, Math.round(num(T.value)))); F.confirm = false; }
+  if (T.id === 'fRamp') { F.ramp = T.value === '' ? '' : Math.max(1, Math.min(100, Math.round(num(T.value)))); F.confirm = false; }
   if (T.id === 'fEndT') { F.endT = T.value; F.confirm = false; }
   if (T.id === 'fStDay') { F.stDay = +T.value; F.confirm = false; }
   if (T.id === 'fEndDay') { F.endDay = +T.value; F.confirm = false; }
@@ -1346,9 +1376,9 @@ setInterval(() => { const now = performance.now(), dt = Math.min(2, (now - last)
 
 /* ════════ sign-in ════════ */
 function flashRO(el) { el?.classList.add('ro-shake'); setTimeout(() => el?.classList.remove('ro-shake'), 500); const t = $('roToast') ?? Object.assign(document.body.appendChild(document.createElement('div')), { id: 'roToast', className: 'ro-toast' }); t.textContent = `${USER.role}: read-only – this account cannot send commands`; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 2200); }
-function openLogin() {
+function openLogin(message = '') {
   setHTML($('lgAccounts'), '<p class="dsub">Users and roles come from the backend; sign in with your web-service account.</p>');
-  $('lgErr').textContent = ''; $('lgUser').value = ''; $('lgPass').value = '';
+  $('lgErr').textContent = message; $('lgUser').value = ''; $('lgPass').value = '';
   if (!$('loginDlg').open) $('loginDlg').showModal(); setTimeout(() => $('lgUser').focus(), 30);
 }
 async function signIn(name, pass) {
@@ -1375,11 +1405,17 @@ function signOut() {
 }
 $('loginForm').addEventListener('submit', e => { e.preventDefault(); signIn($('lgUser').value, $('lgPass').value); });
 $('loginDlg').addEventListener('cancel', e => e.preventDefault());   // Esc does not skip the sign-in
+setUnauthorizedHandler(() => {
+  // Token süresi doldu / oturum düştü: ekranı sessizce dondurmak yerine girişi aç.
+  USER = { name: '—', role: 'Viewer' };
+  if (!$('loginDlg').open) openLogin('Oturum süresi doldu — yeniden giriş yapın.');
+  render();
+});
 document.addEventListener('click', e => { const p = e.target.closest('[data-lgpick]'); if (p) { $('lgUser').value = p.dataset.lgpick; $('lgPass').focus(); } });
 (async () => {
   const s = await backendSession().catch(() => null);
   if (s) { USER = { name: s.name, role: s.role }; primeMarket().catch(() => undefined); render(); return; }
-  openLogin();
+  if (!$('loginDlg').open) openLogin();
 })();
 // EPİAŞ serileri (60 sn TTL) — hazır oldukça market görünümü gerçek günü kullanır.
 primeMarket().catch(() => undefined);

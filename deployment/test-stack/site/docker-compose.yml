@@ -19,7 +19,7 @@
 services:
   # ─────────────────────────────── SITE ─────────────────────────────────────
   hub-servis:
-    image: ${HUB_IMAGE:-ilterisyucel/zero-trust-application-channel-hub:1.2.1}
+    image: ${HUB_IMAGE:-ilterisyucel/zero-trust-application-channel-hub:1.2.2}
     container_name: test-site-hub-servis
     environment:
       PORT: "5003"
@@ -27,6 +27,9 @@ services:
       # Env modu: container peer'ları paylaşılan HUB_PEER_TOKEN ile bağlanır.
       PEER_TOKEN: ${HUB_PEER_TOKEN:-dev-hub-peer-token}
       CONSUMER_TOKEN: ${HUB_CONSUMER_TOKEN:-dev-hub-consumer-token}
+      # Yetim stream emniyet kemeri (5 dk → 60 sn): consumer/peer kopuşunda
+      # slot en geç 1 dk'da serbest kalır (kill-test: hub/src/stream-lifecycle...).
+      HUB_STREAM_IDLE_MS: ${HUB_STREAM_IDLE_MS:-60000}
       HUB_PEER_SESSION_COOKIE: ${HUB_PEER_SESSION_COOKIE:-container_session}
     ports:
       - "5009:5003"
@@ -44,7 +47,7 @@ services:
   # Peer agent — saha SPA'sını hub'a opak servis olarak duyurur (agent demosu).
   # Erişim: hub /peers/demo-site-agent/services/site-ui/
   demo-site-agent:
-    image: ${AGENT_IMAGE:-ilterisyucel/zero-trust-application-channel-agent:1.2.1}
+    image: ${AGENT_IMAGE:-ilterisyucel/zero-trust-application-channel-agent:1.2.2}
     container_name: test-site-agent
     environment:
       HUB_URL: http://hub-servis:5003
@@ -98,7 +101,7 @@ services:
     container_name: test-site-redis
     command: >
       redis-server
-      --maxmemory 256mb
+      --maxmemory ${REDIS_MAXMEMORY:-512mb}
       --maxmemory-policy noeviction
       --save ""
       --appendonly no

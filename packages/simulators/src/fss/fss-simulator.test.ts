@@ -39,9 +39,12 @@ describe("FssSimulator (UC-10)", () => {
     expect(fss.readInputRegister(INPUT.MODE)).toBe(1);
   });
 
-  it("gaz alarmı → tahliye + havalandırma açılır", () => {
+  // AK-4.3 (SPEC SIMÜLATÖR SAHA KATMANI, T-9): enjeksiyon artık ANİ değil rampa (0,25 %LEL/s);
+  // eski "anında fan = 1, LEL = 15" beklentisi rampaya uyarlandı — 60 sn sonra LEL = 15, fan/havalandırma açık.
+  it("gaz alarmı → rampa sonunda tahliye + havalandırma açılır", () => {
     const fss = new FssSimulator({ deviceId: "FSS-1", h2AlarmLEL: 10 });
     fss.injectGasAlarm(0, true);
+    for (let s = 0; s < 60; s++) fss.tick(1);
     expect(fss.readInputRegister(INPUT.EXTRACT_FAN)).toBe(1);
     expect(fss.readInputRegister(INPUT.VENTILATION)).toBe(1);
     expect(fss.readInputRegister(INPUT.DET1_H2_LEL)).toBe(150);

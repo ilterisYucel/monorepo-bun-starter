@@ -9,7 +9,7 @@
  * line start for power flowing to the grid (export / generation) and away from it for power taken from the grid (charging).
  */
 import { createTrendChart } from '../src/charts.js';
-import { SOURCE_TYPES, COLLECTOR_LIMIT_MW, STATION_PCS_MW } from '../src/projects.js';
+import { SOURCE_TYPES, COLLECTOR_LIMIT_MW } from '../src/projects.js';
 import { icon } from '../src/icons.js';
 import * as RS from '../src/regsrc.js';
 
@@ -170,7 +170,7 @@ export function createPlantView({ $ }) {
   const V = { key: null, charts: {}, peak: {}, srcKey: null };
   function chartFor(ps) {
     if (V.charts[ps.id]) return V.charts[ps.id];
-    const top = Math.max(ps.connMW, ps.layout.src.acMW) + 5, bot = -Math.min(ps.layout.bessMW, 40) - 2;
+    const top = Math.max(ps.connMW, ps.layout.src.acMW) + 5, bot = -Math.min(ps.layout.bessMW, ps.connMW, 40) - 2;
     const t = Math.ceil(top / 10) * 10, b = Math.floor(bot / 10) * 10, step = (t - b) > 80 ? 20 : 10, ticks = []; for (let v = b; v <= t; v += step) ticks.push(v);
     const series = [{ key: 'poi', label: 'POI (grid)', cls: 'c-pow', area: true }, { key: 'bess', label: 'BESS (+ dis / − chg)', cls: 'c-soc' }];
     if (ps.layout.src.type !== 'none') series.unshift({ key: 'srcAvail', label: 'Source available', cls: 'c-tcold', dash: true }, { key: 'src', label: `${SOURCE_TYPES[ps.layout.src.type].short} output`, cls: 'c-thot' }), series.push({ key: 'peak', label: 'Peak threshold', cls: 'c-sp', dash: true });
@@ -243,7 +243,7 @@ export function createPlantView({ $ }) {
     const efc = E.dis / (ps.groups * CONT_MWH * 0.935);
     setHTML($('poCtl'), solo && !hasSrc ? '' : `
       <div class="po-src-h"><span class="ki">${icon(hasSrc ? 'bolt' : 'battery', { size: 18 })}</span><div><b>Main source · ${T.label}</b><small>${hasSrc ? `${f(sl.cap, 0)} ${sl.capUnit} · ${sl.units} × ${sl.unitName.toLowerCase()} ${f(sl.unitMVA, 1)} MVA${sl.type === 'solar' ? ` (DC/AC ${f(sl.unitCap / sl.unitMVA, 2)})` : ''} · ${sl.stations.length} MV station${sl.stations.length > 1 ? 's' : ''} (${sl.stations.map(s => s.units.length).join(' + ')})` : 'No main source – the BESS charges and discharges from the grid'}</small></div></div>
-      <p class="dsub">Connection ${ps.connMW} MWe · BESS ${ps.stations.length} × ${f(STATION_PCS_MW, 2)} MW / ${f(ps.stations.length * 32.112, 1)} MWh · collector ${lay.collector ? `<b>${lay.collector}</b> (installed ${f(lay.installedMW, 1)} MW ${lay.installedMW > COLLECTOR_LIMIT_MW ? '>' : '≤'} ${COLLECTOR_LIMIT_MW} MW)` : 'none – the BESS MV station is the connection point'}</p>
+      <p class="dsub">Connection ${ps.connMW} MWe · BESS ${ps.stations.length} × ${f(lay.bessMW / ps.stations.length, 2)} MW / ${f(lay.energyMWh, 1)} MWh · collector ${lay.collector ? `<b>${lay.collector}</b> (installed ${f(lay.installedMW, 1)} MW ${lay.installedMW > COLLECTOR_LIMIT_MW ? '>' : '≤'} ${COLLECTOR_LIMIT_MW} MW)` : 'none – the BESS MV station is the connection point'}</p>
       <div class="fld"><span>Plant mode</span><b>${C.mode === 'arb' ? `Arbitrage · ${C.arbN} h × ${C.arbMW} MW` : C.mode === 'peak' ? `Peak shaving · threshold ${C.peakMW} MW` : 'Manual · Charge / Discharge per station'}</b>
         <small>Switched on in Operations › Charge-Discharge · conditions in Market Operations.</small></div>`);
     const hm = t => { const d = ((t % DAY) + DAY) % DAY; return `${String(Math.floor(d / 3600)).padStart(2, '0')}:${String(Math.floor(d % 3600 / 60)).padStart(2, '0')}`; };

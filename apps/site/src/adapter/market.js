@@ -11,24 +11,36 @@ let primedAt = 0;
 const dayKey = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** Sorgu — 24 saati tam olan seri setinden gün nesnesi; eksikse null. */
+/**
+ * Sorgu — gün nesnesi; OLAN VERİ GÖSTERİLİR (eksik saatler null).
+ * PTF'de hiç nokta yoksa null (çağıran sentetik sete düşer). SMF/GİP yalnız
+ * yayınlanmış saatlerde dolu olur; yayınlanmamış saatler boş kalır (asla 0).
+ */
 export function buildMarketDay(maps, maxPrice) {
-  const ptf = maps?.ptf, gip = maps?.gip_wap, smf = maps?.smf;
-  if (!ptf || !gip || !smf) return null;
-  if (ptf.size < REQUIRED_HOURS || gip.size < REQUIRED_HOURS || smf.size < REQUIRED_HOURS) return null;
+  const ptf = maps?.ptf;
+  if (!ptf || ptf.size === 0) return null;
+  const gip = maps?.gip_wap;
+  const smf = maps?.smf;
+  const value = (map, h) =>
+    map !== undefined && map.has(h) ? Math.min(maxPrice, map.get(h)) : null;
   const hours = [];
   for (let h = 0; h < REQUIRED_HOURS; h++) {
     hours.push({
       h,
-      ptf: Math.min(maxPrice, ptf.get(h)),
-      gip: Math.min(maxPrice, gip.get(h)),
-      smf: Math.min(maxPrice, smf.get(h)),
+      ptf: value(ptf, h),
+      gip: value(gip, h),
+      smf: value(smf, h),
       dir: null,
       ptfVolMWh: null,
       gipVolMWh: null,
     });
   }
-  return { dayIndex: null, source: "EPİAŞ Şeffaflık Platformu (external_series)", synthetic: false, hours };
+  return {
+    dayIndex: null,
+    source: "EPİAŞ Şeffaflık Platformu (external_series)",
+    synthetic: false,
+    hours,
+  };
 }
 
 /** Sorgu — önbellekteki gerçek gün (yoksa null). */

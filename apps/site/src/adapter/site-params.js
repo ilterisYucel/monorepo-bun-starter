@@ -19,10 +19,18 @@ export async function putSiteParams(params) {
  * site_params deposu yalnız boolean|number|string taşır).
  * `units` = BESS# (konteyner) numaraları — denetim birimi.
  */
-export async function startProgram({ dir, targetSoc, startedAt, stationKey, units, full, restOn, restH }) {
-  const current = await getSiteParams();
-  return putSiteParams({
-    ...current,
+export async function startProgram({
+  dir,
+  targetSoc,
+  startedAt,
+  stationKey,
+  units,
+  full,
+  restOn,
+  restH,
+  stopAt,
+}) {
+  return patchSiteParams({
     programActive: true,
     programDir: dir === "chg" ? "chg" : "dis",
     programTargetSoc: targetSoc,
@@ -32,12 +40,27 @@ export async function startProgram({ dir, targetSoc, startedAt, stationKey, unit
     programFull: full === "max" || full === "min" ? full : "",
     programRestOn: restOn === true,
     programRestH: typeof restH === "number" ? restH : 0,
+    // Zaman/enerji sınırı (epoch sn); yoksa 0 → extension süre kapısı kapalı.
+    programStopAt: typeof stopAt === "number" && stopAt > 0 ? stopAt : 0,
   });
+}
+
+// Hızlı ardışık UI aksiyonları (mod + kural aynı anda) read-modify-write
+// yarışına girer: ikinci GET ilk PUT'tan önce gelirse ilk alan ezilir.
+// Tüm kısmi güncellemeler tek zincirde sıralanır (kayıp güncelleme yok).
+let paramChain = Promise.resolve();
+
+/** Komut — mevcut parametreleri koruyarak kısmi güncelleme (sıralı RMW). */
+export function patchSiteParams(patch) {
+  const run = paramChain.then(async () => {
+    const current = await getSiteParams();
+    return putSiteParams({ ...current, ...patch });
+  });
+  paramChain = run.catch(() => undefined);
+  return run;
 }
 
 /** Komut — çalışan programı kapatır (operatör iptali / standby). */
 export async function stopProgram() {
-  const current = await getSiteParams();
-  if (current?.programActive === undefined) return current;
-  return putSiteParams({ ...current, programActive: false });
+  return patchSiteParams({ programActive: false });
 }

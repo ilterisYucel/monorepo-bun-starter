@@ -69,6 +69,9 @@ function telemetry(s, d) {
   return null;
 }
 
+/** Lineage of one stored row of a known backend device ({ id, tier, db, poll }) – the row name is the telemetry name. */
+export const rowLineage = (dev, name) => ({ dev, table: table(dev.id), name });
+
 /** Full lineage object for a source (null for simulation-only values). */
 export function lineage(s) {
   if (!s || s.kind === 'model' || s.kind === 'nomap') return null;

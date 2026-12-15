@@ -3,7 +3,7 @@
  * live hover card (power, SOC, SOH, available energy), project card, PTF card, compact "new project".
  */
 import { GEO, project } from '../src/geo-europe.js';
-import { MARKET, getMarketDay, arbitragePlan } from '../src/market.js';
+import { MARKET, getMarketDay, arbitragePlan, hourOf } from '../src/market.js';
 import { PROJECTS, SOURCE_TYPES } from '../src/projects.js';
 import { icon } from '../src/icons.js';
 
@@ -141,8 +141,8 @@ export function createHomeView({ $, plants, market, open }) {
     const dayIdx = Math.floor(t / 86400), day = getMarketDay(dayIdx);
     const rows = all.map(ps => {
       let e = 0, eOut = 0, eIn = 0, val = 0, srcE = 0;
-      ps.hist.forEach((x, i) => { if (!i || Math.floor(x.t / 86400) !== dayIdx) return; const dt = (x.t - ps.hist[i - 1].t) / 3600, pr = day.hours[Math.floor((x.t % 86400) / 3600)].ptf; e += x.poi * dt; val += x.poi * dt * pr; if (x.poi > 0) eOut += x.poi * dt; else eIn -= x.poi * dt; srcE += (x.src ?? 0) * dt; });
-      const plan = arbitragePlan(day, { n: 2, energyMWh: ps.groups * 3.568 * 0.9, powerMW: Math.min(ps.connMW, ps.groups * 3.45) });
+      ps.hist.forEach((x, i) => { if (!i || Math.floor(x.t / 86400) !== dayIdx) return; const dt = (x.t - ps.hist[i - 1].t) / 3600, pr = day.hours[hourOf(x.t)].ptf ?? 0; e += x.poi * dt; val += x.poi * dt * pr; if (x.poi > 0) eOut += x.poi * dt; else eIn -= x.poi * dt; srcE += (x.src ?? 0) * dt; });
+      const plan = arbitragePlan(day, { n: 2, energyMWh: ps.groups * 3.568 * 0.9, powerMW: Math.min(ps.connMW, ps.layout.bessMW) });
       return { ps, e, eOut, eIn, val, srcE, plan };
     });
     const tot = rows.reduce((a, r) => a + r.val, 0);
@@ -153,7 +153,7 @@ export function createHomeView({ $, plants, market, open }) {
         <td>${tl(r.plan.revenueTL / 1000)} k TL<small>chg ${r.plan.cheap.map(x => String(x).padStart(2, '0')).join(', ')} · dis ${r.plan.dear.map(x => String(x).padStart(2, '0')).join(', ')}</small></td><td>${ps.eligible} / ${ps.groups} groups</td></tr>`; }).join('')}
       <tr class="tot"><td class="txt"><b>Portfolio</b></td><td></td><td>${all.reduce((a, p) => a + p.connMW, 0)} MWe</td><td>${f(all.reduce((a, p) => a + p.groups * 3.568, 0), 1)} MWh</td><td></td><td>${f(all.reduce((a, p) => a + p.poi, 0), 1)} MW</td><td></td><td>${f(rows.reduce((a, r) => a + r.eOut, 0), 1)} · ${f(rows.reduce((a, r) => a + r.eIn, 0), 1)} MWh</td><td><b>${tl(tot / 1000)} k TL</b></td><td>${tl(rows.reduce((a, r) => a + r.plan.revenueTL, 0) / 1000)} k TL</td><td>${all.reduce((a, p) => a + p.eligible, 0)} / ${all.reduce((a, p) => a + p.groups, 0)}</td></tr></tbody></table></div>
       <p class="dsub">Revenue = energy at each project's POI meter × hourly PTF (today, from 00:00 of the simulation). Day-ahead arbitrage plan: planned margin from the whole day's PTF, 2 cheapest → 2 dearest later hours, 90 % usable energy, 87 % round trip. YEKDEM / bilateral contracts not modelled.</p>`);
-    market.renderMarket(t, all.map(ps => ({ name: ps.name, hist: ps.hist, energyMWh: ps.groups * 3.568, powerMW: Math.min(ps.connMW, ps.groups * 3.45) })));
+    market.renderMarket(t, all.map(ps => ({ name: ps.name, hist: ps.hist, energyMWh: ps.groups * 3.568, powerMW: Math.min(ps.connMW, ps.layout.bessMW) })));
   }
   return { render };
 }

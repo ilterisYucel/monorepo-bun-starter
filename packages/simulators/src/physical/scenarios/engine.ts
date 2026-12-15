@@ -130,6 +130,13 @@ export class ScenarioEngine {
       if (pcs.phase === "fault") pcs.cmdReset();
       pcs.cmdStop("senaryo taban durumu");
     }
+    for (const bci of p.bcis.values()) {
+      bci.write(77, 0);
+      bci.write(2501, 0);
+      bci.write(76, 0);
+      bci.inv.reset();
+      bci.seq = "off";
+    }
     for (const b of p.bscs.values()) b.powerCycle(soc, tempC);
     for (const z of p.zones.values()) z.airT = tempC;
     p.events.push("cmd", "SENARYO", `Taban durum: arızalar temizlendi, PCS Stop, BSC Not Initialized, SOC ${soc} %, ${tempC} °C`);
@@ -303,6 +310,17 @@ export function autostart(p: Plant, powerKw: number, pcsIds?: string[]): void {
           if (pcs.phase === "standby") pcs.writeSetting(0x0e14, 1);
         } else pending = true;
       }
+    }
+    // pe-bci: BCI sırasını başlat (76 = 1) — BSC Start/Close'u BCI kendisi yürütür.
+    for (const [id, bci] of p.bcis) {
+      if (pcsIds && !pcsIds.includes(id)) continue;
+      bci.touch();
+      if (bci.reg(84) !== 1) bci.write(84, 1);
+      if (bci.reg(76) !== 1) bci.write(76, 1);
+      // autostart gücü Wattox gibi + = deşarj; BCI ham P Ref + = şarj.
+      const ref = Math.round((-powerKw / 4390) * 10000) & 0xffff;
+      if (bci.reg(77) !== ref) bci.write(77, ref);
+      if (bci.seq !== "running") pending = true;
     }
     // EMS yerine sunucu sıcaklıklarını klimaya yaz (BSC maks/min)
     if (!pending || tries > 120) clearInterval(iv);

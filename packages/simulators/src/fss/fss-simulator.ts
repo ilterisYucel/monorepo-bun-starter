@@ -10,6 +10,9 @@ import type { ISimulator } from "../contracts";
 
 const ZONE_COUNT = 3;
 const DETECTOR_COUNT = 2;
+/** H₂ rampası (UC-4, FR-4.3): enjeksiyonda %LEL/s artış hızı (ikilik tabanda tam: 0,25) ve sabitlenme seviyesi. */
+const GAS_RAMP_LEL_PER_S = 0.25;
+const GAS_PLATEAU_LEL = 22;
 
 interface FssState {
   panelFault: boolean;
@@ -19,6 +22,8 @@ interface FssState {
   zones: number[];
   /** Dedektör 0..1: H₂ %LEL, VOC, RH, sıcaklık. */
   detectorLel: number[];
+  /** Dedektör başına H₂ enjeksiyonu açık mı — açıkken LEL rampayla yükselir. */
+  gasInjected: boolean[];
   detectorVoc: number[];
   detectorRh: number[];
   detectorTemp: number[];
@@ -41,7 +46,9 @@ interface FssState {
  * - `injectZoneFire(zone, true)`: zone fire; 1 zone → firstStage + release
  *   countdown (releaseDelayS); ≥2 zone → secondStage. `modeManual` iken
  *   otomatik release YOK (countdown durur).
- * - `injectGasAlarm(det, true)`: H₂ ≥ alarm eşiği → tahliye + havalandırma on.
+ * - `injectGasAlarm(det, true)`: H₂ LEL ANİ sıçramaz; `tick` ile 0,25 %LEL/s rampayla yükselir,
+ *   ≥ alarm eşiğinde (varsayılan 10 %LEL) tahliye + havalandırma on olur, 22 %LEL'de sabitlenir
+ *   (UC-4, FR-4.3). `injectGasAlarm(det, false)` LEL'i 0'a alır, kalan alarm yoksa fan/havalandırma kapanır.
  * - `reset()`: tüm durumu sağlıklıya döndürür (panel reset komutu).
  * - Bilinmeyen adres → 0/false (hata yok).
  */
@@ -78,6 +85,7 @@ export class FssSimulator implements ISimulator {
       test: false,
       zones: new Array<number>(ZONE_COUNT).fill(ZONE_STATE.NORMAL),
       detectorLel: new Array<number>(DETECTOR_COUNT).fill(0),
+      gasInjected: new Array<boolean>(DETECTOR_COUNT).fill(false),
       detectorVoc: new Array<number>(DETECTOR_COUNT).fill(0),
       detectorRh: new Array<number>(DETECTOR_COUNT).fill(45),
       detectorTemp: new Array<number>(DETECTOR_COUNT).fill(22),
@@ -122,11 +130,19 @@ export class FssSimulator implements ISimulator {
       if (s.countdown === 0) s.released = true;
     }
     const fire = s.zones.some((z) => z === ZONE_STATE.FIRE);
+    const alarmBefore = this.anyGasAlarm();
     for (let i = 0; i < DETECTOR_COUNT; i++) {
-      if (!this.gasAlarm(i)) {
+      if (s.gasInjected[i]) {
+        s.detectorLel[i] = Math.min(GAS_PLATEAU_LEL, (s.detectorLel[i] ?? 0) + elapsedSeconds * GAS_RAMP_LEL_PER_S);
+      } else if (!this.gasAlarm(i)) {
         s.detectorLel[i] = Math.max(0, s.detectorLel[i] - elapsedSeconds * 0.1);
       }
       s.detectorTemp[i] = fire ? Math.min(60, s.detectorTemp[i] + elapsedSeconds * 0.2) : 22;
+    }
+    // Alarm yükselen kenarında tahliye + havalandırma açılır (sonradan elle kapatılabilir).
+    if (!alarmBefore && this.anyGasAlarm()) {
+      s.extractFan = true;
+      s.ventilation = true;
     }
   }
 
@@ -145,11 +161,20 @@ export class FssSimulator implements ISimulator {
     }
   }
 
-  /** Demo enjeksiyon — H₂ gaz alarmı (komut). */
+  /**
+   * Demo enjeksiyon — H₂ gaz alarmı (komut). UC-4, FR-4.3.
+   *
+   * `active=true`: LEL ANİ sıçramaz; `tick` ile 0,25 %LEL/s rampayla yükselir, ≥ `h2AlarmLEL`
+   * (varsayılan 10 %LEL) olunca alarm + tahliye fanı + havalandırma açılır, 22 %LEL'de sabitlenir.
+   * `active=false`: LEL 0'a alınır; başka dedektörde alarm kalmadıysa fan/havalandırma kapanır.
+   * Geçersiz dedektör indeksi → no-op (hata yok).
+   */
   injectGasAlarm(detectorIndex: number, active: boolean): void {
     if (detectorIndex < 0 || detectorIndex >= DETECTOR_COUNT) return;
-    this.state.detectorLel[detectorIndex] = active ? this.h2AlarmLEL + 5 : 0;
-    const anyGas = this.gasAlarm(0) || this.gasAlarm(1);
+    this.state.gasInjected[detectorIndex] = active;
+    if (active) return;
+    this.state.detectorLel[detectorIndex] = 0;
+    const anyGas = this.anyGasAlarm();
     this.state.extractFan = anyGas;
     this.state.ventilation = anyGas;
   }
@@ -177,6 +202,10 @@ export class FssSimulator implements ISimulator {
 
   private gasAlarm(i: number): boolean {
     return this.state.detectorLel[i] >= this.h2AlarmLEL;
+  }
+
+  private anyGasAlarm(): boolean {
+    return this.gasAlarm(0) || this.gasAlarm(1);
   }
 
   private status(): number {

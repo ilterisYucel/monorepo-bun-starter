@@ -29,6 +29,9 @@ const PREWARNING_OHM = 225_000;
 const FAULT_OHM = 150_000;
 const OK = 0;
 const WARNING = 4;
+/** Bant içi yürüyüş: ortalamaya dönüş zaman sabiti (s) ve gürültü şiddeti (Ω/√s, düzgün ± dağılım). */
+const BAND_TAU_S = 120;
+const BAND_NOISE_OHM_PER_SQRT_S = 12_000;
 
 /**
  * ImdSimulator — izolasyon izleme cihazı simülatörü (gerçek map — K4).
@@ -40,9 +43,17 @@ const WARNING = 4;
  * - `setDeviceError(code)`: Device Error register'ı (0 temizler).
  * - Direnç UInt32 (2 kelime BE): okuma adres çiftiyle kelime kelime yapılır.
  * - Bilinmeyen adres → 0.
+ *
+ * Fiziksel saha yolu (SPEC SİMÜLATÖR SAHA KATMANI UC-5, FR-5.1, T-11):
+ * `healthyBandOhm` verilirse (Plant verir) sağlıklı direnç bu bantta (2,6–3,5 MΩ) YAVAŞ gürültüyle —
+ * bant ortasına dönen rastgele yürüyüş, bant içine kırpılı — üretilir; uyarı (225 kΩ) / alarm (150 kΩ)
+ * eşikleri ve `setFault` davranışı DEĞİŞMEZ. Kolaylık yolu (bağımsız `new ImdSimulator`,
+ * `healthyBandOhm` verilmemiş) 1 MΩ ± 50 kΩ davranışını aynen korur (K3).
  */
 export interface ImdSimulatorConfig {
   readonly deviceId: string;
+  /** Sağlıklı direnç bandı (Ω) — yalnız fiziksel yol (Plant) verir; verilmezse ~1 MΩ ± 50 kΩ. */
+  readonly healthyBandOhm?: { readonly minOhm: number; readonly maxOhm: number };
   /** Verilirse self-host Modbus TCP sunucusu açılır (`start()`). */
   readonly network?: SimulatorNetworkConfig;
 }
@@ -53,11 +64,13 @@ export class ImdSimulator implements ISimulator {
   private readonly network: SimulatorNetworkConfig | undefined;
   private server: SimulatorServer | undefined;
   private injectedResistance: number | undefined;
+  private readonly healthyBand: { readonly minOhm: number; readonly maxOhm: number } | undefined;
 
   constructor(config: ImdSimulatorConfig) {
     this.deviceId = requireDeviceId(config.deviceId);
+    this.healthyBand = config.healthyBandOhm;
     this.state = {
-      resistance: HEALTHY_RESISTANCE,
+      resistance: this.healthyOhm(),
       prewarning: false,
       alarm: false,
       deviceError: 0,
@@ -88,14 +101,28 @@ export class ImdSimulator implements ISimulator {
   }
 
   /** Zaman adımı — direnç üretir; uyarı/arıza bayrakları LGES eşiklerinden türetilir. */
-  tick(_elapsedSeconds: number): void {
+  tick(elapsedSeconds: number): void {
     const s = this.state;
     s.resistance =
       this.injectedResistance !== undefined
         ? this.injectedResistance
-        : HEALTHY_RESISTANCE + Math.round((randomFloat() - 0.5) * 100_000);
+        : this.nextHealthyOhm(elapsedSeconds);
     s.prewarning = s.resistance < PREWARNING_OHM;
     s.alarm = s.resistance < FAULT_OHM;
+  }
+
+  /** Sağlıklı direncin başlangıç/sıfırlama değeri: bant ortası (bant yoksa 1 MΩ). */
+  private healthyOhm(): number {
+    return this.healthyBand === undefined ? HEALTHY_RESISTANCE : (this.healthyBand.minOhm + this.healthyBand.maxOhm) / 2;
+  }
+
+  /** Sağlıklı direncin bir sonraki değeri — bantlıysa ortalamaya dönen yavaş yürüyüş, değilse hızlı ± 50 kΩ gürültü. */
+  private nextHealthyOhm(elapsedSeconds: number): number {
+    const band = this.healthyBand;
+    if (band === undefined) return HEALTHY_RESISTANCE + Math.round((randomFloat() - 0.5) * 100_000);
+    const pull = (this.healthyOhm() - this.state.resistance) * Math.min(1, elapsedSeconds / BAND_TAU_S);
+    const noise = (randomFloat() - 0.5) * 2 * BAND_NOISE_OHM_PER_SQRT_S * Math.sqrt(elapsedSeconds);
+    return Math.round(Math.min(band.maxOhm, Math.max(band.minOhm, this.state.resistance + pull + noise)));
   }
 
   /** İzolasyon arızası enjeksiyonu — FL-11 senaryosu (komut). */
@@ -107,7 +134,7 @@ export class ImdSimulator implements ISimulator {
       this.state.alarm = true;
     } else {
       this.injectedResistance = undefined;
-      this.state.resistance = HEALTHY_RESISTANCE;
+      this.state.resistance = this.healthyOhm();
       this.state.prewarning = false;
       this.state.alarm = false;
     }

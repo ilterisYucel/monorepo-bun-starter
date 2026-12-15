@@ -8,7 +8,7 @@ import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
 import websocket from "@fastify/websocket";
 import type { ServerConfig } from "../config/default";
-import type { Role } from "@gd-monorepo/shared-types";
+import type { DeviceAlarmState, Role } from "@gd-monorepo/shared-types";
 
 import type { LoginUseCase } from "../application/use-cases/login-use-case";
 import type { RefreshTokenUseCase } from "../application/use-cases/refresh-token-use-case";
@@ -128,6 +128,8 @@ export interface ServerDependencies {
   catalogUseCase?: ListCatalogUseCase;
   operationRunsUseCase?: OperationRunsUseCase;
   operationDefinitionsUseCase?: OperationDefinitionsUseCase;
+  /** Site tier: konteyner alarm aynası (composite kimlik) — /api/unified/alarms birleşimi. */
+  containerAlarms?: () => DeviceAlarmState[];
   /** UC-4: olay feed'i (field) + bildirim okuma (boss). */
   listFieldEvents?: ListFieldEventsUseCase;
   notifications?: NotificationsUseCase;
@@ -269,6 +271,7 @@ export class WebServiceServer {
       prefix: "/api/unified",
       postgres: deps.postgres,
       logger: deps.logger,
+      ...(deps.containerAlarms !== undefined ? { containerAlarms: deps.containerAlarms } : {}),
       // FL-06: operatör tüm alarmları "çözüldü" işaretlediğinde kurtarma
       // delegasyonu (referans resolveFault → recovery). Koşu zaten aktifse
       // yürütücü `already_running` ile reddeder (K16).
@@ -386,6 +389,7 @@ export class WebServiceServer {
         prefix: "/api/internal",
         containers: deps.containerProxy,
         internalToken: process.env.FIELD_INTERNAL_API_TOKEN,
+        postgres: deps.postgres,
       });
     }
     // WS4 D3: field → konteyner komut proxy'si — hub-servis REST (consumer).

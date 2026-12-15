@@ -42,6 +42,7 @@ export function sourceLayout(type, cap) {
 export const PROJECTS = [
   {
     id: 'GDE-202030', name: 'GD-1', location: 'Polatlı, Ankara', city: 'Polatlı, Ankara', lat: 39.58, lon: 32.15, connMW: 30, kV: 34.5,
+    live: { connMW: 14, groups: 4 },                     // installed site: licence 14 MWe · 4 containers (the 30 MWe / 9-container values are the demo station)
     source: { type: 'none', cap: 0 },
     bess: [{ scenario: 'ndges', seed: 20302 }],
     control: { mode: 'manual', peakMW: 20, disMaxMW: 20, reserveSoc: 10 },
@@ -82,9 +83,21 @@ export function stationTopo(P, k) {
   return t;
 }
 
+/** Layout of the live plant: installed BESS power and energy from the real station topologies (units × PCS rating, units × container energy). */
+export function liveLayout(P, topos) {
+  const lay = plantLayout(P), n = topos.map(t => (t.units ?? Object.values(t.feeders).flatMap(fd => fd.units)).length);
+  const bessMW = topos.reduce((a, t, k) => a + n[k] * t.unit.pcsPerUnit * t.unit.pcsMaxMW, 0);
+  return { ...lay, bessMW, installedMW: bessMW + lay.src.acMW, groupsPerStation: n[0] ?? 0, energyMWh: topos.reduce((a, t, k) => a + n[k] * t.unit.containerMWh, 0) };
+}
+
 /** Copy a station topology into the shared active view (SITE_TOPOLOGY). */
 export function activateTopology(t) {
+  const unit = SITE_TOPOLOGY.unit, next = { ...t.unit };         // the views hold a reference to `unit`: keep the object, replace its content
   for (const k of Object.keys(SITE_TOPOLOGY)) delete SITE_TOPOLOGY[k];
   Object.assign(SITE_TOPOLOGY, t);
+  if (unit) {
+    for (const k of Object.keys(unit)) delete unit[k];
+    SITE_TOPOLOGY.unit = Object.assign(unit, next);
+  }
   return SITE_TOPOLOGY;
 }

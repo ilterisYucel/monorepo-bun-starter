@@ -3,6 +3,7 @@
  * the backend sequencer performs. `frontEnd: false` = runs automatically in the backend only (per document highlights).
  */
 import { BSC_COMMAND } from './registers/lges-flex-bsc-jf1.js';
+import { SITE_TOPOLOGY } from './topology.js';
 
 const bsc = (cmd, label) => ({ dev: 'BSC', fc: 6, addr: 40010, value: cmd, text: `Command Request = ${label}` });
 const pcs = (addr, value, text) => ({ dev: 'PCS', fc: 6, addr, value, text });
@@ -78,7 +79,7 @@ export const MANEUVERS = [
   { id: 'ADV-Q', key: 'adv', fn: 'q', title: 'Reactive Power / PF Control', frontEnd: true, icon: 'grid',
     summary: 'Constant reactive power or constant power factor at the PCS terminals.',
     params: [{ k: 'mode', label: 'Mode', type: 'seg', opts: [['q', 'Constant Q'], ['pf', 'Constant PF']], def: 'q' },
-      { k: 'q', label: 'Reactive power per PCS (kVar, + export)', min: -1725, max: 1725, step: 10, def: 0, when: { mode: 'q' } },
+      { k: 'q', label: 'Reactive power per PCS (kVar, + export)', get min() { return -SITE_TOPOLOGY.unit.pcsKVA; }, get max() { return SITE_TOPOLOGY.unit.pcsKVA; }, step: 10, def: 0, when: { mode: 'q' } },
       { k: 'pf', label: 'Power factor (−1 … 1)', min: -1, max: 1, step: 0.01, def: 0.95, when: { mode: 'pf' } },
       { k: 'prio', label: 'Priority at the kVA limit', type: 'seg', opts: [['0', 'Proportional'], ['1', 'P first'], ['2', 'Q first']], def: '0' }],
     writes: v => [[0x0e04, v.mode === 'pf' ? 1 : 0, `S04 Reactive power mode = ${v.mode === 'pf' ? '1 constant PF' : '0 constant Q'}`], [0x0e06, +v.prio, `S05 Preferred power mode = ${v.prio}`], v.mode === 'pf' ? [0x0e1b, Math.round(v.pf * 1000), `S08 Power factor = ${v.pf}`] : [0x0e1a, Math.round(v.q), `S07 Reactive power = ${v.q} kVar`]] },

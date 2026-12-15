@@ -335,6 +335,19 @@ describe("buildLiveStationState — istasyon eşleme", () => {
     expect(state.units[0].hvac).toHaveLength(0);
   });
 
+  it("RMU H02 pozisyonu MV ayırıcısından gelir (PCS AC şalteri değil)", () => {
+    const data2 = {
+      ...data,
+      "DEMO-MV-1": rows(["H02 Breaker", 0], ["H04 Breaker", 1], ["H05 Breaker", 1]),
+    };
+    const state = buildLiveStationState({
+      station: { ...station, mvDeviceId: "DEMO-MV-1" },
+      rowsOf: (id) => data2[id] ?? [],
+    });
+    expect(state.units[0].rmu.H02).toBe("open");
+    expect(state.units[0].rmu.H01).toBe("closed");
+  });
+
   it("alarmlar fault şekline çevrilir", () => {
     const state = buildLiveStationState({
       station,

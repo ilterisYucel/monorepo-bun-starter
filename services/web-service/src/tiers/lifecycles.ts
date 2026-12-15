@@ -19,6 +19,10 @@ interface BossCollector {
 
 export interface TierCradle {
   containerProxy?: FieldProxy;
+  /** Otonom çekici (site) — UI'dan bağımsız cache tazeleme. */
+  autonomousPuller?: TierLifecycle;
+  /** Otonom alarm çekicisi (site) — konteyner alarm aynası. */
+  autonomousAlarmPuller?: TierLifecycle;
   fieldEventCollector?: BossCollector;
 }
 
@@ -34,9 +38,20 @@ export function buildTierLifecycles(
 
   if (tier === "site" && cradle.containerProxy) {
     const proxy = cradle.containerProxy;
+    const puller = cradle.autonomousPuller;
+    const alarmPuller = cradle.autonomousAlarmPuller;
     lifecycles.push({
-      start: () => proxy.start(),
-      stop: () => proxy.stop(),
+      start: async () => {
+        await proxy.start();
+        // Presence başladıktan SONRA çekiciler: connected listesi dolu olsun.
+        puller?.start();
+        alarmPuller?.start();
+      },
+      stop: async () => {
+        alarmPuller?.stop();
+        puller?.stop();
+        await proxy.stop();
+      },
     });
   }
 

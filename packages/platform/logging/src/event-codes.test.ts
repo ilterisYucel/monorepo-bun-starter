@@ -19,6 +19,8 @@ describe("GD-PMS olay sözlüğü", () => {
     // WS4 D3 — field_container_command audit'i (canlı koşumda yakalandı:
     // sözlükte yokken fail-closed sessizce reddediyordu)
     expect(isLogEventCode("field_container_command")).toBe(true);
+    expect(isLogEventCode("queue_backpressure")).toBe(true);
+    expect(isLogEventCode("queue_oom")).toBe(true);
   });
 
   it("bilinmeyen kodlar reddedilir", () => {

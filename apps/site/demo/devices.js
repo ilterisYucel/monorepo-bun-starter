@@ -6,7 +6,8 @@ import { cellSvg } from '../src/sg-svg.js';
 import { SITE_TOPOLOGY as TOPO } from '../src/topology.js';
 import { tempFill, rackSeverity, PCS_TEXT, POS_TEXT } from '../src/mimic.js';
 import { RACK_STATE, BSC_RACK_REGISTERS, rackAddr } from '../src/registers/lges-flex-bsc-jf1.js';
-import { buildBessSvg, updateBessSvg, packFill } from './bess-scada.js';
+import { buildBessSvg, updateBessSvg, bessKey, packFill } from './bess-scada.js';
+import { unitPcsText, pcsLabel, trText } from '../src/topology.js';
 import { containerSvg } from './container-view.js';
 import * as RS from '../src/regsrc.js';
 import { AUX_DEVICES } from '../src/registers/aux-devices.js';
@@ -27,11 +28,13 @@ const isRun = p => !!p && (p.state === 'chg' || p.state === 'dis');
 const modFill = t => (t < L.tempMin ? `rgba(var(--cold-rgb),${Math.min(0.85, 0.35 + (L.tempMin - t) * 0.12).toFixed(2)})` : t > L.tempMax ? `rgba(var(--hot-rgb),${Math.min(0.9, 0.4 + (t - L.tempMax) * 0.1).toFixed(2)})`
   : `rgba(var(--hot-rgb),${(0.04 + 0.26 * (t - L.tempMin) / (L.tempMax - L.tempMin)).toFixed(2)})`);
 const tsev = t => (t > L.tempMax ? 'alarm' : t < L.tempMin ? 'cold' : '');
-const sgnP = p => (isRun(p) ? (p.state === 'chg' ? -1 : 1) * p.pMW : 0);
+const sgnP = p => (isRun(p) ? (p.state === 'chg' ? -1 : 1) * Math.abs(p.pMW) : 0);
 /** Unit pages in two groups: the battery container (reached through its own EMS – tunnel) and the power conversion / MV equipment. */
 const CONT_TABS = [['battery', 'Electrical system'], ['hvac', 'Thermal management'], ['fss', 'Safety systems']];
-const PWR_TABS = n => [['pcs:A', `PCS-${n}A`], ['pcs:B', `PCS-${n}B`], ['mv', 'RMU & TR']];
-const UNIT_TABS = n => [...CONT_TABS, ...PWR_TABS(n)];
+/** PE PCSK 4390 + BCI: konteyner başına tek PCS (iki DC girişi) — tek sekme. */
+const isPe = u => u?.pcs?.[0]?.kind === 'pe-bci';
+const PWR_TABS = (n, u) => (isPe(u) ? [['pcs:A', `${pcsLabel(UN, n)} · PE 4390`], ['mv', 'RMU & TR']] : [['pcs:A', `PCS-${n}A`], ['pcs:B', `PCS-${n}B`], ['mv', 'RMU & TR']]);
+const UNIT_TABS = (n, u) => [...CONT_TABS, ...PWR_TABS(n, u)];
 const tabOn = (sel, k) => (k.includes(':') ? `${sel.tab}:${sel.bank}` === k : sel.tab === k);
 
 /** Parse a target string into the Devices selection. */
@@ -55,16 +58,17 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
   });
 
 
+  const pcsPCfg = {}, mtPCfg = {};                 // chart settings that follow the ratings of the active station
   const pcsCh = {
-    p: createTrendChart($('chPcsP'), { title: 'Active / reactive power (+ discharge / − charge)', unit: 'MW', yMin: -2, yMax: 2, yTicks: [-2, -1, 0, 1, 2], decimals: 3, height: 170,
+    p: createTrendChart($('chPcsP'), Object.assign(pcsPCfg, { title: 'Active / reactive power (+ discharge / − charge)', unit: 'MW', yMin: -2, yMax: 2, yTicks: [-2, -1, 0, 1, 2], decimals: 3, height: 170,
       limits: [{ value: UN.pcsMaxMW, label: `${UN.pcsKVA} kVA`, cls: 'hot' }, { value: -UN.pcsMaxMW, label: `−${UN.pcsKVA} kVA`, cls: 'hot' }],
-      series: [{ key: 'p', label: 'P measured', cls: 'c-pow', area: true }, { key: 'sp', label: 'S06 setpoint', cls: 'c-sp', dash: true }, { key: 'q', label: 'Q (Mvar)', cls: 'c-soc' }] }),
+      series: [{ key: 'p', label: 'P measured', cls: 'c-pow', area: true }, { key: 'sp', label: 'Setpoint', cls: 'c-sp', dash: true }, { key: 'q', label: 'Q (Mvar)', cls: 'c-soc' }] })),
     t: createTrendChart($('chPcsT'), { title: 'Temperatures', unit: '°C', yMin: 10, yMax: 90, yTicks: [10, 30, 50, 70, 90], decimals: 1, height: 170,
-      limits: [{ value: 80, label: 'IGBT alarm 80 °C', cls: 'hot' }], series: [{ key: 'igbt', label: 'IGBT max', cls: 'c-thot' }, { key: 'reactor', label: 'Reactor', cls: 'c-soc' }] }),
+      limits: [{ value: 80, label: 'IGBT / module 80 °C', cls: 'hot' }], series: [{ key: 'igbt', label: 'IGBT / module max', cls: 'c-thot' }, { key: 'reactor', label: 'Reactor', cls: 'c-soc' }] }),
   };
   const mtCh = {
-    p: createTrendChart($('chMtP'), { title: 'Active & reactive power at H03 (+ export / − import)', unit: 'MW · Mvar', yMin: -32, yMax: 32, yTicks: [-30, -15, 0, 15, 30], decimals: 2, height: 190, shade: ['rest'], shadeLabel: { rest: 'Rest' },
-      series: [{ key: 'p', label: 'P (MW)', cls: 'c-pow', area: true }, { key: 'sp', label: 'P setpoint', cls: 'c-sp', dash: true }, { key: 'q', label: 'Q (Mvar)', cls: 'c-soc' }] }),
+    p: createTrendChart($('chMtP'), Object.assign(mtPCfg, { title: 'Active & reactive power at H03 (+ export / − import)', unit: 'MW · Mvar', yMin: -32, yMax: 32, yTicks: [-30, -15, 0, 15, 30], decimals: 2, height: 190, shade: ['rest'], shadeLabel: { rest: 'Rest' },
+      series: [{ key: 'p', label: 'P (MW)', cls: 'c-pow', area: true }, { key: 'sp', label: 'P setpoint', cls: 'c-sp', dash: true }, { key: 'q', label: 'Q (Mvar)', cls: 'c-soc' }] })),
     v: createTrendChart($('chMtV'), { title: 'Line voltage', unit: 'kV', yMin: 33.5, yMax: 35.5, yTicks: [33.5, 34, 34.5, 35, 35.5], tickDecimals: 1, decimals: 2, height: 150,
       limits: [{ value: TOPO.station.nominalKV, label: `${TOPO.station.nominalKV} kV` }], series: [{ key: 'kv', label: 'U L-L', cls: 'c-thot' }] }),
     f: createTrendChart($('chMtF'), { title: 'Frequency', unit: 'Hz', yMin: 49.9, yMax: 50.1, yTicks: [49.9, 49.95, 50, 50.05, 50.1], tickDecimals: 2, decimals: 3, height: 150,
@@ -92,13 +96,13 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
       h += item('st:' + c.id, `${c.id} · ${c.label}`, pos, sel.kind === 'st' && sel.id === c.id, c.kind === 'cb' && st[c.id] !== 'closed' ? '<i class="dot w"></i>' : '');
     }
     const nRun = s.units.reduce((a, u) => a + u.pcs.filter(isRun).length, 0), nF = s.units.reduce((a, u) => a + u.pcs.filter(p => p.state === 'fault').length, 0);
-    h += `</div><div class="tg"><h4>Power conversion</h4>${item('pcsfleet', `PCS fleet · ${s.units.length * 2} × 1725 kVA`, `${nRun} running${nF ? ` · ${nF} fault` : ''}`, sel.kind === 'fleet', nF ? '<i class="dot a"></i>' : '')}`;
+    h += `</div><div class="tg"><h4>Power conversion</h4>${item('pcsfleet', `PCS fleet · ${s.units.reduce((a, x) => a + (x.pcs?.length || 2), 0)} × ${s.units.some(isPe) ? 'PE 4390' : '1725'} kVA`, `${nRun} running${nF ? ` · ${nF} fault` : ''}`, sel.kind === 'fleet', nF ? '<i class="dot a"></i>' : '')}`;
     h += `</div><div class="tg"><h4>Battery groups</h4>`;
     for (const u of s.units) {
       const on = sel.kind === 'unit' && sel.n === u.n;
       h += item('u' + u.n, `BESS#${u.n}`, `Feeder ${u.feeder} · ${esc(u.status.text.toLowerCase())}`, on, u.status.sev ? `<i class="dot ${u.status.sev === 'alarm' ? 'a' : u.status.sev === 'maint' ? 'm' : 'w'}"></i>` : '');
       if (on) { const b = ([k, l]) => `<button type="button" class="ts ${tabOn(sel, k) ? 'on' : ''}" data-dnav="u${u.n}:${k}">${l}</button>`;
-        h += `<div class="tsub"><small>Container</small>${[['battery', 'Electrical'], ['hvac', 'Thermal'], ['fss', 'Safety']].map(b).join('')}<small>Power &amp; MV</small>${PWR_TABS(u.n).map(b).join('')}</div>`; }
+        h += `<div class="tsub"><small>Container</small>${[['battery', 'Electrical'], ['hvac', 'Thermal'], ['fss', 'Safety']].map(b).join('')}<small>Power &amp; MV</small>${PWR_TABS(u.n, u).map(b).join('')}</div>`; }
     }
     return h + '</div>';
   }
@@ -167,8 +171,8 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
     const gk = 'elec:' + u.n, gOn = !gate || gate.on(gk), tb = D.sel.tab ?? 'battery';
     const op = tb === 'battery' ? `<span class="eop-g">${gate ? gate.html(gk, `BESS#${u.n} DC switches and rack contactors`) : ''}<button type="button" class="btn sm eop-btn" data-dlg="E${u.n}" ${gOn ? 'title="DC switches and rack contactors"' : 'disabled title=\'Switch "Manual operation" on first\''}>Operate · electrical</button></span>`
       : tb === 'hvac' && gate ? `<span class="eop-g">${gate.html('hvac:' + u.n, `BESS#${u.n} HVAC units`)}</span>` : '';
-    return `<div class="dh2"><div><h2>BESS#${u.n} ${tag(u.status.sev, u.status.text)}${cont ? ` <button type="button" class="btn sm tunbtn" data-tunnel="BESS#${u.n}" title="Open the battery container's EMS through the tunnel service">⇄ Use tunnel</button>` : ''}</h2><p class="dsub">Feeder ${u.feeder} · ${UN.container} · 2 galvanically separate DC systems × ${UN.racksPerBank} racks · ${UN.rackKWh} kWh/rack · ${f(UN.containerMWh * 1000, 0)} kWh · 2 × PCS ${UN.pcsKVA} kVA · TR ${UN.trKVA} kVA ${UN.trRatio}</p></div>
-      <div class="ugs">${seg(CONT_TABS, 'Battery container', op)}${seg(PWR_TABS(u.n), 'Power conversion & MV')}</div></div>`;
+    return `<div class="dh2"><div><h2>BESS#${u.n} ${tag(u.status.sev, u.status.text)}${cont ? ` <button type="button" class="btn sm tunbtn" data-tunnel="BESS#${u.n}" title="Open the battery container's EMS through the tunnel service">⇄ Use tunnel</button>` : ''}</h2><p class="dsub">Feeder ${u.feeder} · ${UN.container} · 2 galvanically separate DC systems × ${UN.racksPerBank} racks · ${UN.rackKWh} kWh/rack · ${f(UN.containerMWh * 1000, 0)} kWh · ${unitPcsText(UN)} · TR ${trText(UN)} ${UN.trRatio}</p></div>
+      <div class="ugs">${seg(CONT_TABS, 'Battery container', op)}${seg(PWR_TABS(u.n, u), 'Power conversion & MV')}</div></div>`;
   }
 
   /* ── battery: SCADA container drawing + rack / pack detail ── */
@@ -180,9 +184,9 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
   function busSummary(u) {
     const pc = u.pcs;
     return u.banks.map((b, i) => { const B = id => RS.bsc(u.n, b.id, id), Pq = id => RS.pcs(u.n, b.id, id);
-      return `<div class="${D.sel.bank === b.id ? 'focus' : ''}"><h4>DC BUS#${i + 1} · BSC-${u.n}${b.id}${ems ? '' : ` · PCS-${u.n}${b.id}`}</h4><dl class="kv2">
+      return `<div class="${D.sel.bank === b.id ? 'focus' : ''}"><h4>DC BUS#${i + 1} · BSC-${u.n}${b.id}${ems ? '' : ` · ${isPe(u) ? `${pcsLabel(UN, u.n)} DC input ${i + 1}` : `PCS-${u.n}${b.id}`}`}</h4><dl class="kv2">
       <dt>BSC state</dt><dd>${rv(esc(b.bscStateText), B('bank.state'))}</dd><dt>Racks online</dt><dd>${rv(`${b.online} / ${UN.racksPerBank}`, B('bank.online'))}</dd><dt>SOC · SOH</dt><dd>${b.online ? `${rv(`${f(b.soc)} %`, B('bank.soc'))} · ${rv(`${f(b.soh)} %`, B('bank.soh'))}` : `${rv('—', B('bank.soc'))} · ${rv('—', B('bank.soh'))} <small class="c-muted">no online rack</small>`}</dd>
-      <dt>DC</dt><dd>${b.online ? `${rv(`${f(b.vdc, 0)} V`, B('bank.vdc'))} · ${rv(`${f(b.idc, 0)} A`, B('bank.idc'))}` : `${rv(`${f(b.vdc, 0)} V`, B('bsc.vAnticipated'))} <small class="c-muted">anticipated · contactors open</small>`}</dd>${ems ? `<dt>DC power</dt><dd>${rv(`${f(b.vdc * b.idc / 1e6, 2)} MW`, RS.calc('DC voltage × DC current of the BSC (+ discharge)', [B('bank.vdc'), B('bank.idc')]))}</dd>` : `<dt>P (PCS-${u.n}${b.id})</dt><dd>${rv(`${f(sgnP(pc[i]), 2)} MW`, Pq('pcs.p'))}</dd>`}<dt>Chg / dis limit</dt><dd>${rv(f(b.chgLimit * 1000, 0), B('bank.chgLimit'))} / ${rv(`${f(b.disLimit * 1000, 0)} kW`, B('bank.disLimit'))}</dd>
+      <dt>DC</dt><dd>${b.online ? `${rv(`${f(b.vdc, 0)} V`, B('bank.vdc'))} · ${rv(`${f(b.idc, 0)} A`, B('bank.idc'))}` : `${rv(`${f(b.vdc, 0)} V`, B('bsc.vAnticipated'))} <small class="c-muted">anticipated · contactors open</small>`}</dd>${ems ? `<dt>DC power</dt><dd>${rv(`${f(b.vdc * b.idc / 1e6, 2)} MW`, RS.calc('DC voltage × DC current of the BSC (+ discharge)', [B('bank.vdc'), B('bank.idc')]))}</dd>` : `${isPe(u) ? `<dt>P (${pcsLabel(UN, u.n)} DC ${i + 1})</dt><dd>${rv(`${f(pc[0].bus[i].pKw, 0)} kW`, RS.raw(pcsLabel(UN, u.n), String(3123 + 5 * i), `Busbar ${i + 1} Power`))}</dd>` : `<dt>P (PCS-${u.n}${b.id})</dt><dd>${rv(`${f(sgnP(pc[i]), 2)} MW`, Pq('pcs.p'))}</dd>`}`}<dt>Chg / dis limit</dt><dd>${rv(f(b.chgLimit * 1000, 0), B('bank.chgLimit'))} / ${rv(`${f(b.disLimit * 1000, 0)} kW`, B('bank.disLimit'))}</dd>
       <dt>Cell T max · min</dt><dd class="${tsev(b.tmax) ? 'c-' + tsev(b.tmax) : ''}">${rv(f(b.tmax), B('bank.tmax'))} · ${rv(`${f(b.tmin)} °C`, B('bank.tmin'))}</dd><dt>Cell V max · min</dt><dd>${rv(f(Math.max(...b.rk.map(r => r.cvmax)), 3), B('bank.cellVmax'))} · ${rv(`${f(Math.min(...b.rk.map(r => r.cvmin)), 3)} V`, B('bank.cellVmin'))}</dd>
       <dt>Insulation · Bender IMD</dt><dd>${rv(b.online ? f(b.imdK / 1000, 2) + ' MΩ' : '—', RS.aux('IMD', `IMD-${u.n}${b.id}`, 'imd.insulation_resistance'))} <small class="c-muted">(IMD, not BSC)</small></dd></dl></div>`; }).join('');
   }
@@ -320,7 +324,7 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
     setHTML($('bxHead'), unitHead(u));
     setHTML($('bxSum'), busSummary(u));
     const svg = $('bxSvg');
-    if (svg.dataset.key !== 'u' + u.n) buildBessSvg(svg, u, { electrical: true });
+    if (svg.dataset.key !== bessKey(u.n)) buildBessSvg(svg, u, { electrical: true });
     updateBessSvg(svg, u, s, D.rack);
     setHTML($('bxRack'), rackDetail(u));
   }
@@ -353,7 +357,73 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
     ['Limits', ['pcs.ratedPower', 'pcs.ratedVoltage', 'pcs.maxChgP', 'pcs.maxDisP', 'pcs.qMin', 'pcs.qMax', 'pcs.allowChgP', 'pcs.allowDisP']],
     ['BMS as seen by the PCS', ['pcs.bmsStatus', 'pcs.bmsSoc', 'pcs.bmsMaxChgP', 'pcs.bmsMaxDisP']], ['Energy & communication', ['pcs.dailyDis', 'pcs.dailyChg', 'pcs.emsTimeout', 'pcs.ethTimeout']]];
 
+  /* ── PE PCSK 4390 + BCI (SPEC SIMULATOR-PE-BCI) — tek PCS, iki DC girişi ── */
+  function pePcsPage(s, u) {
+    const p = u.pcs[0], c = p.bci, dev = `PCS-${2 * u.n - 1}`, R = (a, l) => RS.raw(dev, String(a), l);
+    const P = p.pMW ?? 0, run = p.state === 'chg' || p.state === 'dis';
+    const k = (l, val, sub, src, cls = '') => `<div class="${cls}"><small>${l}</small><b class="num">${rv(val, src)}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+    const yes = (v, okVal, okT, badT) => (v === undefined ? '—' : v === okVal ? okT : badT);
+    let h = unitHead(u);
+    h += `<div class="pcshead ${p.state ?? ''}"><div><h3>${dev} · PE PCSK 4390 kVA + BCI</h3><p class="dsub">${esc(p.model)} · 2 DC inputs: BUS#1 ← BSC-${u.n}A, BUS#2 ← BSC-${u.n}B · every command goes PMS → BCI (BCI drives the BSCs) · 77 P Ref ${f(c.pRefPct, 2)} % (+ = charge)</p></div>${tag(p.state === 'fault' ? 'alarm' : null, p.state === 'fault' ? (p.faultText ?? 'FAULT') : (p.stateText ?? '—'))}</div>`;
+    h += `<div class="mgrid g4">${k('Active power', `${f(P * 1000, 0)} kW`, P > 0.001 ? 'discharge → grid' : P < -0.001 ? 'charge ← grid' : 'no flow', R(3159, 'Grid P'), P > 0.001 ? 'dis' : P < -0.001 ? 'chg' : '')}
+      ${k('Reactive power', `${f((p.q ?? 0) * 1000, 0)} kVar`, `Q ref ${f(c.qRefKvar, 0)} kVar`, R(3160, 'Grid Q'))}
+      ${k('Apparent power', `${f(p.sKva, 0)} kVA`, p.sKva > 5 ? `PF ${f(Math.abs(P * 1000) / p.sKva, 3)}` : 'no load', R(3161, 'Grid S'))}
+      ${k('Loading', `${f(Math.max(p.sKva ?? 0, Math.abs(P * 1000)) / 4390 * 100, 1)} %`, 'of 4390 kVA @40 °C · 4075 kVA @50 °C', R(3161, 'Grid S'))}
+      ${k('Inverter (3003)', `${p.operationStatus ?? '—'} · ${esc(p.stateText ?? '—')}`, `modules on ${p.modulesOn ?? '—'} / 4`, R(3003, 'Inverter status'), p.state === 'fault' ? 'alarm' : '')}
+      ${k('Station SoC', `${f(c.stationSoc, 1)} %`, `E av. ${f(c.eAvChgKwh, 0)} / ${f(c.eAvDisKwh, 0)} kWh chg / dis`, R(86, 'Station SoC'))}
+      ${k('P available', `${f(c.pMaxChgKw, 0)} / ${f(c.pMaxDisKw, 0)} kW`, `chg / dis · ${f(c.pAvChgPct, 1)} / ${f(c.pAvDisPct, 1)} %`, R(250, 'P available'))}
+      ${k('DC power', `${f(p.pDcKw, 0)} kW`, run && p.eff !== undefined ? `efficiency ${f(p.eff * 100, 1)} %` : 'idle', R(3123, 'Busbar power'))}</div>`;
+    const chk = (v, ok, okT, badT) => `<b class="${v === undefined ? '' : v === ok ? 'c-ok' : 'c-warn'}">${yes(v, ok, okT, badT)}</b>`;
+    h += `<div class="pcsgrid"><section><h4>Start permissives</h4><table class="dt"><tbody>
+      <tr><td class="txt">All start conditions</td><td class="txt"><code>3005</code></td><td>${rv(chk(c.startAll, 1, 'met', 'not met'), R(3005, 'Start Conditions All'))}</td></tr>
+      <tr><td class="txt">DC voltage condition</td><td class="txt"><code>3008</code></td><td>${rv(chk(c.startVdc, 1, 'met', 'not met'), R(3008, 'Start Condition Vdc'))}</td></tr>
+      <tr><td class="txt">DC voltage window 976–1500 V</td><td class="txt">calc</td><td>${p.bus.map(b => (Number.isFinite(b.vBess) ? `<b class="${b.vBess >= 976 && b.vBess <= 1500 ? 'c-ok' : 'c-warn'}">${f(b.vBess, 0)} V</b>` : '—')).join(' · ')}</td></tr>
+      <tr><td class="txt">BESS 1 / 2 enabled</td><td class="txt"><code>419 / 519</code></td><td>${p.bus.map(b => yes(b.enable, 1, 'yes', 'no')).join(' / ')}</td></tr>
+      <tr><td class="txt">Auto / manual (commissioning)</td><td class="txt"><code>75</code></td><td>${rv(yes(c.manual, 0, '0 · auto', '1 · manual'), R(75, 'Manual Mode'))}</td></tr>
+      <tr><td class="txt">Control source</td><td class="txt"><code>92 b9</code></td><td>${c.localWord === undefined ? '—' : (c.localWord >> 9) & 1 ? '1 · web page' : '0 · Modbus'}</td></tr>
+      <tr><td class="txt">Idle mode · inverter idle</td><td class="txt"><code>85 / 386</code></td><td>${yes(c.idleMode, 0, 'off', 'on')} · ${yes(c.invIdle, 0, 'no', 'yes')} (limit ${f(c.idleLimitH, 0)} h)</td></tr></tbody></table></section>
+      <section><h4>Limits and ramps</h4><table class="dt"><tbody>
+      <tr><td class="txt">P · S power limit</td><td class="txt"><code>171 / 173</code></td><td>${f(c.pLimitPct, 1)} % · ${f(c.sLimitPct, 1)} %</td></tr>
+      <tr><td class="txt">P available charge</td><td class="txt"><code>250</code></td><td>${rv(`${f(c.pAvChgPct, 1)} % · ${f(c.pMaxChgKw, 0)} kW`, R(250, 'P Available Charge'))}</td></tr>
+      <tr><td class="txt">P available discharge</td><td class="txt"><code>251</code></td><td>${rv(`${f(c.pAvDisPct, 1)} % · ${f(c.pMaxDisKw, 0)} kW`, R(251, 'P Available Discharge'))}</td></tr>
+      <tr><td class="txt">E available charge · discharge</td><td class="txt"><code>252 / 254</code></td><td>${f(c.eAvChgKwh, 0)} · ${f(c.eAvDisKwh, 0)} kWh</td></tr>
+      <tr><td class="txt">Current safety margin chg · dis</td><td class="txt"><code>116 / 117</code></td><td>${f(c.chgSafetyPct, 0)} · ${f(c.disSafetyPct, 0)} %</td></tr>
+      <tr><td class="txt">Slope ramp</td><td class="txt"><code>206</code></td><td>${rv(yes(c.slopeOn, 1, 'enabled', 'disabled'), R(206, 'Enable Slope Ramp'))}</td></tr>
+      <tr><td class="txt">Ramp up · down</td><td class="txt"><code>207 / 208</code></td><td>${f(c.rampUp, 1)} · ${f(c.rampDown, 1)} %/s (${f(c.rampUp * 43.9, 0)} · ${f(c.rampDown * 43.9, 0)} kW/s)</td></tr></tbody></table></section></div>`;
+    h += `<div class="pcsgrid"><section><h4>BCI control (PMS → BCI)</h4><table class="dt"><tbody>
+      <tr><td class="txt">Enable SCADA comms</td><td class="txt"><code>84</code></td><td>${rv(yes(c.scadaEnabled, 1, '1 · SCADA', '0 · local'), R(84, 'Enable SCADA'))}</td></tr>
+      <tr><td class="txt">SCADA comms</td><td class="txt"><code>73</code></td><td>${rv(yes(c.scadaCommsFailed, 0, 'OK', 'LOST'), R(73, 'SCADA comms'))}</td></tr>
+      <tr><td class="txt">Start System</td><td class="txt"><code>76</code></td><td>${rv(yes(c.startSystem, 1, '1 · start', '0 · stop'), R(76, 'Start System'))}</td></tr>
+      <tr><td class="txt">P Ref / setpoint</td><td class="txt"><code>77</code></td><td>${rv(`${f(c.pRefPct, 2)} % · ${f(c.setpointKw, 0)} kW`, R(77, 'P Ref'))}</td></tr>
+      <tr><td class="txt">Multi P mode</td><td class="txt"><code>101</code></td><td>${rv(yes(c.multiP, 1, 'per busbar (78/79)', 'single (77)'), R(101, 'Multi P'))}</td></tr>
+      <tr><td class="txt">Inverter start delay · battery stop delay</td><td class="txt"><code>210 / 211</code></td><td>${f(c.startDelayS, 0)} s · ${f(c.stopDelayMin, 0)} min</td></tr>
+      <tr><td class="txt">SCADA timeout</td><td class="txt"><code>137</code></td><td>${f(c.scadaTimeoutS, 0)} s</td></tr>
+      <tr><td class="txt">Inverter comms</td><td class="txt"><code>168</code></td><td>${rv(yes(c.invCommsFailed, 0, 'OK', 'LOST'), R(168, 'Inverter comms'))}</td></tr>
+      <tr><td class="txt">Emergency stop</td><td class="txt"><code>2501</code></td><td>${rv(p.estop ? 'ACTIVE' : 'released', R(2501, 'Emergency Stop'))}</td></tr>
+      <tr><td class="txt">Fault · warning</td><td class="txt"><code>3000 / 3002</code></td><td>${esc(p.faultText ?? (p.fault === 0 ? 'none' : '—'))} · ${p.warning ?? '—'}</td></tr></tbody></table></section>
+      <section><h4>AC side (grid)</h4><table class="dt"><tbody>
+      <tr><td class="txt">V RS / ST / TR</td><td class="txt"><code>3153–3155</code></td><td>${f(p.vac, 0)} / ${f(p.vst, 0)} / ${f(p.vtr, 0)} V</td></tr>
+      <tr><td class="txt">I L1 / L2 / L3</td><td class="txt"><code>3156–3158</code></td><td>${p.iac.map(x => f(x, 0)).join(' / ')} A</td></tr>
+      <tr><td class="txt">Frequency</td><td class="txt"><code>3162*</code></td><td>${f(p.hz, 2)} Hz</td></tr>
+      <tr><td class="txt">Admission temperature</td><td class="txt"><code>3104</code></td><td>${f(p.ambientC, 1)} °C</td></tr>
+      <tr><td class="txt">DC → AC efficiency</td><td class="txt">calc</td><td>${run && p.eff !== undefined ? `${f(p.eff * 100, 1)} %` : '—'}</td></tr></tbody></table></section></div>`;
+    const bt = (l, a, fn) => `<tr><td class="txt">${l}</td><td class="txt"><code>${a}</code></td>${p.bus.map(b => `<td>${fn(b)}</td>`).join('')}</tr>`;
+    h += `<h4>DC inputs (busbars) and BESS mirror — BCI ↔ BSC</h4><div class="tblwrap"><table class="dt"><thead><tr><th class="tl">Value</th><th class="tl">Addr</th>${p.bus.map(b => `<th>BUS#${b.m} · BSC-${u.n}${b.m === 1 ? 'A' : 'B'}</th>`).join('')}</tr></thead><tbody>
+      ${bt('Busbar power (+ discharge)', '3123+5(m−1)', b => `${f(b.pKw, 0)} kW`)}${bt('Busbar current (+ discharge)', '3124+5(m−1)', b => `${f(b.iA, 0)} A`)}
+      ${bt('Power reference set (Multi P)', '78 + m−1', b => `${f(b.pRefSetPct, 2)} %`)}${bt('Max current at the busbar chg / dis', '184 / 188 + m−1', b => `${f(b.chgMaxA, 0)} / ${f(b.disMaxA, 0)} A`)}${bt('Current limit setting chg / dis', '108 / 109 + 2(m−1)', b => `${f(b.chgSetA, 0)} / ${f(b.disSetA, 0)} A`)}
+      ${bt('Busbar / BESS voltage', '3126 / 3125', b => `${f(b.vBus, 0)} / ${f(b.vBess, 0)} V`)}${bt('Power reference', '180+m−1', b => `${f(b.pRefPct, 2)} %`)}
+      ${bt('BESS comms', '423+100(m−1)', b => (b.comms === 1 ? 'OK' : b.comms === 0 ? '<b class="c-alarm">LOST</b>' : '—'))}${bt('Strings connected', '8037+1000(m−1)', b => `${f(b.strings, 0)}`)}
+      ${bt('Battery V · I · P (BSC)', '8059–8061', b => `${f(b.vBat, 0)} V · ${f(b.iBat, 0)} A · ${f(b.pBat, 0)} kW`)}${bt('BSC status', '8038', b => `${f(b.bessStatus, 0)}`)}${bt('SoC', '8043', b => `${f(b.soc, 1)} %`)}
+      ${bt('Cell V max / min', '8046 / 8047', b => `${f(b.vCellMax, 3)} / ${f(b.vCellMin, 3)} V`)}${bt('Cell T max / min', '8053 / 8054', b => `${f(b.tCellMax, 1)} / ${f(b.tCellMin, 1)} °C`)}
+      ${bt('Current limit chg / dis', '8062 / 8063', b => `${f(b.chgLimitA, 0)} / ${f(b.disLimitA, 0)} A`)}</tbody></table></div>`;
+    h += `<h4>Power modules (3897 + 43n)</h4><div class="tblwrap"><table class="dt"><thead><tr><th class="tl">Module</th>${p.modules.map(m => `<th>M${m.n}</th>`).join('')}</tr></thead><tbody>
+      <tr><td class="txt">Status</td>${p.modules.map(m => `<td>${f(m.status, 0)}</td>`).join('')}</tr><tr><td class="txt">Max temperature</td>${p.modules.map(m => `<td>${f(m.tMax, 1)} °C</td>`).join('')}</tr></tbody></table></div>
+      <p class="dsub">* 3162 is a simulator-only address. Scales are assumptions from the BCI web-server tables (SPEC SIMULATOR-PE-BCI A-2).</p>`;
+    return h;
+  }
+
   function pcsPage(s, u) {
+    if (isPe(u)) return pePcsPage(s, u);
     const bank = D.sel.bank ?? 'A', i = UN.banks.indexOf(bank), p = u.pcs[i], b = u.banks[i], v = pcsVals(s, u, p, b), run = isRun(p), P = sgnP(p);
     const KS = { 'Active power': RS.pcs(u.n, bank, 'pcs.p'), 'Reactive power': RS.pcs(u.n, bank, 'pcs.q'), 'IGBT max': RS.calc('max of the IGBT temperatures', [RS.pcs(u.n, bank, 'pcs.igbtA1'), RS.pcs(u.n, bank, 'pcs.igbtB1'), RS.pcs(u.n, bank, 'pcs.igbtC1'), RS.pcs(u.n, bank, 'pcs.igbtA2')]),
       'Efficiency (AC/DC)': RS.calc('P AC / P DC', [RS.pcs(u.n, bank, 'pcs.p'), RS.pcs(u.n, bank, 'pcs.pdc')]), Loading: RS.calc('S / rated power', [RS.pcs(u.n, bank, 'pcs.s'), RS.pcs(u.n, bank, 'pcs.ratedPower')]), Today: RS.calc('daily discharge / charge energy', [RS.pcs(u.n, bank, 'pcs.dailyDis'), RS.pcs(u.n, bank, 'pcs.dailyChg')]) };
@@ -377,13 +447,30 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
   }
 
   /* ── PCS fleet (all 18) ── */
+  /** Fleet of PE PCSK 4390 + BCI: one PCS per container, values straight from the BCI map. */
+  function peFleetPage(s) {
+    const rows = s.units.map(u => ({ u, p: u.pcs[0] })).filter(x => x.p), tot = rows.reduce((a, x) => a + sgnP(x.p), 0), kva = rows.length * UN.pcsKVA;
+    const sumOf = fn => rows.reduce((a, x) => a + (fn(x.p) ?? 0), 0), dc = (p, i) => `${f(p.bus?.[i]?.pKw, 0)} kW<small>${f(p.bus?.[i]?.vBus, 0)} V · ${f(p.bus?.[i]?.iA, 0)} A</small>`;
+    return `<div class="dh2"><div><h2>PCS fleet · ${rows.length} × ${UN.pcsName}</h2><p class="dsub">${rows.filter(x => isRun(x.p)).length} running · installed ${f(kva / 1000, 2)} MVA · licensed connection ${f(TOPO.powerMW, 0)} MWe · click a row for the PCS page</p></div></div>
+      <div class="mgrid g4"><div><small>Σ active power</small><b class="num">${f(tot, 2)} MW</b><em>at the PCS terminals · ${f(s.poiMW, 2)} MW at H03</em></div>
+        <div><small>Σ P available chg / dis</small><b class="num">${f(sumOf(p => p.bci.pMaxChgKw) / 1000, 2)} / ${f(sumOf(p => p.bci.pMaxDisKw) / 1000, 2)} MW</b><em>BCI 250 / 251</em></div>
+        <div><small>Σ E available chg / dis</small><b class="num">${f(sumOf(p => p.bci.eAvChgKwh) / 1000, 2)} / ${f(sumOf(p => p.bci.eAvDisKwh) / 1000, 2)} MWh</b><em>BCI 252 / 254</em></div>
+        <div><small>Loading</small><b class="num">${f(Math.abs(tot) * 1000 / kva * 100, 1)} %</b><em>of ${f(kva, 0)} kVA</em></div></div>
+      <div class="tblwrap"><table class="dt fleet"><thead><tr><th>PCS</th><th class="tl">State</th><th>P kW</th><th>P ref kW</th><th>Q kVar</th><th>S kVA</th><th>DC input 1</th><th>DC input 2</th><th>AC V · Hz</th><th>Modules</th><th>Module max °C</th><th>Eff. %</th><th>Station SoC</th><th>P av. chg / dis kW</th><th>BCI comms</th></tr></thead><tbody>
+      ${rows.map(({ u, p }) => { const c = p.bci, dev = pcsLabel(UN, u.n), R = (a, l) => RS.raw(dev, String(a), l), ok = c.scadaCommsFailed === 0 && c.invCommsFailed === 0;
+        return `<tr class="${p.state === 'fault' ? 'flt' : ''}"><td><button type="button" class="link" data-dnav="u${u.n}:pcs:A">${dev}</button><small>BESS#${u.n}</small></td><td class="txt">${tag(p.state === 'fault' ? 'alarm' : null, p.state === 'fault' ? p.faultText ?? 'FAULT' : p.stateText ?? '—')}</td>
+          <td>${rv(f(sgnP(p) * 1000, 0), R(3159, 'Grid P'))}</td><td>${rv(f(c.setpointKw, 0), R(77, 'P Ref'))}</td><td>${rv(f((p.q ?? NaN) * 1000, 0), R(3160, 'Grid Q'))}</td><td>${rv(f(p.sKva, 0), R(3161, 'Grid S'))}</td><td>${dc(p, 0)}</td><td>${dc(p, 1)}</td><td>${f(p.vac, 0)} · ${f(p.hz, 2)}</td><td>${rv(`${p.modulesOn ?? '—'} / ${UN.pcsModules}`, R(3017, 'Modules ON'))}</td><td class="${p.igbtC >= 80 ? 'sev-alarm' : ''}">${f(p.igbtC)}</td><td>${isRun(p) && p.eff !== undefined ? f(p.eff * 100, 1) : '—'}</td><td>${rv(`${f(c.stationSoc)} %`, R(86, 'Station SoC'))}</td><td>${f(c.pMaxChgKw, 0)} / ${f(c.pMaxDisKw, 0)}</td><td>${c.scadaCommsFailed === undefined ? '—' : ok ? 'OK' : '<b class="c-alarm">LOST</b>'}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+  }
+
   function fleetPage(s) {
+    if (s.units.some(isPe)) return peFleetPage(s);
     const rows = s.units.flatMap(u => u.pcs.map((p, i) => ({ u, p, b: u.banks[i] })));
     const tot = rows.reduce((a, x) => a + sgnP(x.p), 0);
-    let h = `<div class="dh2"><div><h2>PCS fleet · ${rows.length} × PCS 1725 kVA</h2><p class="dsub">${rows.filter(x => isRun(x.p)).length} running · total ${f(tot, 2)} MW at the PCS terminals · ${f(s.poiMW, 2)} MW at H03 · click a row for the PCS page</p></div></div>
+    let h = `<div class="dh2"><div><h2>PCS fleet · ${rows.length} × ${rows.some(x => x.p.kind === 'pe-bci') ? 'PE PCSK 4390 kVA + BCI' : 'PCS 1725 kVA'}</h2><p class="dsub">${rows.filter(x => isRun(x.p)).length} running · total ${f(tot, 2)} MW at the PCS terminals · ${f(s.poiMW, 2)} MW at H03 · click a row for the PCS page</p></div></div>
       <div class="tblwrap"><table class="dt fleet"><thead><tr><th>PCS</th><th class="tl">State</th><th>P kW</th><th>Setpoint kW</th><th>Q kVar</th><th>DC V</th><th>DC A</th><th>AC V</th><th>IGBT max °C</th><th>Reactor °C</th><th>Eff. %</th><th>Today out / in kWh</th><th class="tl">CB AC / DC</th></tr></thead><tbody>
       ${rows.map(({ u, p, b }) => { const run = isRun(p), open = p.state === 'off' || p.state === 'fault', ig = Math.max(...p.igbt);
-        return `<tr class="${p.state === 'fault' ? 'flt' : ''}"><td><button type="button" class="link" data-dnav="u${u.n}:pcs:${p.id}">PCS-${u.n}${p.id}</button></td><td class="txt">${tag(p.state === 'fault' ? 'alarm' : p.limited && run ? 'warn' : null, p.limited && run ? 'LIMITED' : PCS_TEXT[p.state])}</td>
+        return `<tr class="${p.state === 'fault' ? 'flt' : ''}"><td><button type="button" class="link" data-dnav="u${u.n}:pcs:${p.id}">${p.kind === 'pe-bci' ? `PCS-${2 * u.n - 1}` : `PCS-${u.n}${p.id}`}</button></td><td class="txt">${tag(p.state === 'fault' ? 'alarm' : p.limited && run ? 'warn' : null, p.limited && run ? 'LIMITED' : PCS_TEXT[p.state])}</td>
           <td>${rv(f(sgnP(p) * 1000, 0), RS.pcs(u.n, p.id, 'pcs.p'))}</td><td>${rv(f((p.state === 'chg' ? -1 : 1) * (run ? p.ptMW : 0) * 1000, 0), RS.pcs(u.n, p.id, 'pcs.pSet'))}</td><td>${rv(f(p.q * 1000, 0), RS.pcs(u.n, p.id, 'pcs.q'))}</td><td>${rv(f(b.vdc, 0), RS.pcs(u.n, p.id, 'pcs.vdc'))}</td><td>${rv(f(b.idc, 0), RS.pcs(u.n, p.id, 'pcs.idc'))}</td><td>${rv(f(p.vac, 0), RS.pcs(u.n, p.id, 'pcs.vab'))}</td><td class="${ig >= 80 ? 'sev-alarm' : ''}">${rv(f(ig), RS.calc('max of IGBT A1/B1/C1/A2', [RS.pcs(u.n, p.id, 'pcs.igbtA1')]))}</td><td>${rv(f(p.reactorT), RS.pcs(u.n, p.id, 'pcs.reactorT1'))}</td><td>${rv(run ? f(p.eff * 100, 1) : '—', RS.calc('P AC / P DC', [RS.pcs(u.n, p.id, 'pcs.p'), RS.pcs(u.n, p.id, 'pcs.pdc')]))}</td><td>${rv(f(p.eDis, 0), RS.pcs(u.n, p.id, 'pcs.dailyDis'))} / ${rv(f(p.eChg, 0), RS.pcs(u.n, p.id, 'pcs.dailyChg'))}</td><td class="txt">${open ? 'open' : 'closed'} / ${b.online && !open ? 'closed' : 'open'}</td></tr>`; }).join('')}
       </tbody></table></div>`;
     return h;
@@ -442,10 +529,10 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
 
   function mvPage(s, u) {
     const pos = (k, l, v, motor) => (v == null ? `<div class="na"><small>${k} · ${l}</small><b>None (end of feeder)</b></div>` : `<div><small>${k} · ${l}${motor ? ' · M' : ''}</small><b class="${v === 'closed' ? '' : 'c-warn'}">${POS_TEXT[v]}</b></div>`);
-    const pMW = u.pcs.reduce((a, p) => a + sgnP(p), 0), iHV = Math.abs(pMW) * 1e3 / (Math.sqrt(3) * (s.station.kV || TOPO.station.nominalKV)), iLV = Math.abs(pMW) / 2 * 1e6 / (Math.sqrt(3) * UN.pcsAcV);
+    const pMW = u.pcs.reduce((a, p) => a + sgnP(p), 0), iHV = Math.abs(pMW) * 1e3 / (Math.sqrt(3) * (s.station.kV || TOPO.station.nominalKV)), iLV = Math.abs(pMW) / UN.pcsPerUnit * 1e6 / (Math.sqrt(3) * UN.pcsAcV);
     return unitHead(u) + `<div class="dh2"><p class="dsub">Loop-in/loop-out RMU on Feeder ${u.feeder}, position ${u.row + 1}. H01/H03 manual load-break switches, H02 motorised transformer CB, earthing switch manual.</p><span class="dsub">Switching: Site layout › click the RMU › Operate MV Cell</span></div>
       <div class="mgrid g4">${pos('H01', 'LBS in', u.rmu.H01)}${pos('H02', 'Transformer CB', u.rmu.H02, true)}${pos('H03', 'LBS out', u.rmu.H03)}<div><small>Earthing switch</small><b class="${u.rmu.es ? 'c-maint' : ''}">${u.rmu.es ? 'Closed' : 'Open'}</b></div></div>
-      <h4>Transformer</h4><div class="mgrid g4"><div><small>Rating</small><b>${UN.trKVA} kVA</b><em>${UN.trRatio} · ${UN.trVector}</em></div><div><small>State</small><b>${u.trLive ? 'Energised' : 'De-energised'}</b></div>
+      <h4>Transformer</h4><div class="mgrid g4"><div><small>Rating</small><b>${trText(UN)}</b><em>${UN.trRatio} · ${UN.trVector}${UN.trTbc ? ' · rating for the PE unit not confirmed' : ''}</em></div><div><small>State</small><b>${u.trLive ? 'Energised' : 'De-energised'}</b></div>
         <div><small>HV current (calc.)</small><b class="num">${f(iHV, 1)} A</b><em>${f(pMW, 2)} MW</em></div><div><small>LV current per PCS (calc.)</small><b class="num">${f(iLV, 0)} A</b><em>${UN.lvLabel}</em></div><div><small>Loading</small><b class="num">${f(Math.abs(pMW) * 1000 / UN.trKVA * 100, 0)} %</b></div></div>`;
   }
 
@@ -474,9 +561,12 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
       const p = u.pcs[UN.banks.indexOf(sel.bank ?? 'A')] ?? {};
       const hs = p.h ?? [];                       // canlı modda PCS geçmişi henüz bağlı değil
       const t0 = Math.max(s.t - 4 * 3600, hs[0]?.t ?? s.t - 3600), d = { samples: hs, phases: [], t0, t1: Math.max(s.t, t0 + 600) };
-      pcsCh.p.render(d); pcsCh.t.render(d); setHTML($('pcsChTitle'), `PCS-${u.n}${p.id ?? ''} · last 4 h`);
+      const top = Math.ceil(UN.pcsMaxMW + 0.1), lim = `${UN.pcsKVA} kVA`;
+      Object.assign(pcsPCfg, { yMin: -top, yMax: top, yTicks: [-top, -top / 2, 0, top / 2, top], limits: [{ value: UN.pcsMaxMW, label: lim, cls: 'hot' }, { value: -UN.pcsMaxMW, label: `−${lim}`, cls: 'hot' }] });
+      pcsCh.p.render(d); pcsCh.t.render(d); setHTML($('pcsChTitle'), `${pcsLabel(UN, u.n, p.id)} · last 4 h`);
     }
-    if (showMt) { const t0 = Math.max(s.t - 4 * 3600, s.hist[0]?.t ?? s.t - 3600), d = { samples: s.hist, phases: s.phases, t0, t1: Math.max(s.t, t0 + 600) }; Object.values(mtCh).forEach(c => c.render(d)); }
+    if (showMt) { const pn = TOPO.powerMW; Object.assign(mtPCfg, { yMin: -pn * 1.07, yMax: pn * 1.07, yTicks: [-pn, -pn / 2, 0, pn / 2, pn] });
+      const t0 = Math.max(s.t - 4 * 3600, s.hist[0]?.t ?? s.t - 3600), d = { samples: s.hist, phases: s.phases, t0, t1: Math.max(s.t, t0 + 600) }; Object.values(mtCh).forEach(c => c.render(d)); }
     const showTh = !!u && sel.tab === 'hvac';
     $('dThermCard').hidden = !showTh;
     if (showTh) thermalChart(s, u);

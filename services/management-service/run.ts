@@ -19,6 +19,7 @@ import { HttpContainerCommandChannel } from "./src/container-command-channel";
 import { HttpManeuverOperationChannel } from "./src/maneuver-operation-channel";
 import { ManagementService } from "./src/management-service";
 import { ManagementRuntime } from "./src/management-runtime";
+import { HttpMarketSeriesSource } from "./src/market-series-source";
 import { QueueActionPorts } from "./src/queue-action-ports";
 import { RedisExtensionStateStore } from "./src/redis-extension-state-store";
 import { RedisDerivedValueStore } from "./src/redis-derived-value-store";
@@ -196,6 +197,15 @@ async function main() {
           process.env.FIELD_ID ?? "default",
           process.env.SITE_PARAMS_PATH,
         ),
+      // EPİAŞ piyasa serileri (arbitraj motoru) — web-service iç ucu üzerinden.
+      ...(webServiceUrl !== undefined
+        ? {
+            market: new HttpMarketSeriesSource({
+              baseUrl: webServiceUrl,
+              ...(internalToken !== undefined ? { internalToken } : {}),
+            }),
+          }
+        : {}),
       ...(containerTelemetry !== undefined
         ? { extraSnapshot: () => containerTelemetry.snapshot() }
         : {}),

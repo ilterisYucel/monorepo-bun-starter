@@ -1,7 +1,7 @@
 # Test Envanteri (otomatik)
 
-> Üretim: `bun run test:inventory` — 2026-11-17
-> Tarandı: 239 test dosyası, 2028 test bloğu.
+> Üretim: `bun run test:inventory` — 2026-12-15
+> Tarandı: 277 test dosyası, 2473 test bloğu.
 
 <!-- OTOMATIK — bun run test:inventory ile üretilir; elle DÜZENLENMEZ -->
 
@@ -13,6 +13,122 @@
 4. (tema modu > DashboardPage) **"rack'e tıklayınca drawer açılır, kapatma çalışır"**
 5. (tema modu > DashboardPage > InfoPage) **"legend popover'ını gösterir"**
 6. (tema modu > DashboardPage > InfoPage > DrawerFullPage) **"tam drawer içeriğini render eder"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/api.test.js` (1 test)
+
+1. (apiUrl — document-relative yol (iframe/tünel uyumu)) **"leading slash atılır → /containers/<cid>/ui/ altında doğru çözülür"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/auth.test.js` (5 test)
+
+1. (uiRole — backend rolü → UI rolü (SPEC K10)) **"admin ve developer → Admin"**
+2. (uiRole — backend rolü → UI rolü (SPEC K10)) **"teknik → Engineer (komut + configure üst kümesi)"**
+3. (uiRole — backend rolü → UI rolü (SPEC K10)) **"guest ve boss → Viewer (en dar yetki)"**
+4. (uiRole — backend rolü → UI rolü (SPEC K10)) **"bilinmeyen/boş rol → Viewer (fail-closed)"**
+5. (uiRole — backend rolü → UI rolü (SPEC K10)) **"büyük/küçük harf duyarsızdır"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/commands.test.js` (4 test)
+
+1. (commandPayload — UI komutu → sunucu gövdesi (strict şema)) **"yalnız tanımlı alanları taşır"**
+2. (commandPayload — UI komutu → sunucu gövdesi (strict şema)) **"telemetri satırlarında unit yalnız verilmişse gönderilir"**
+3. (commandPayload — UI komutu → sunucu gövdesi (strict şema)) **"params ve timer aynen geçer"**
+4. (commandPayload — UI komutu → sunucu gövdesi (strict şema)) **"tanımsız alanlar gövdeye sızmaz"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/ems.test.js` (9 test)
+
+1. (rowsByDevice / deviceKind / emsFaults) **"satırları deviceId'ye göre gruplar; bozuk satırı atlar"**
+2. (rowsByDevice / deviceKind / emsFaults) **"cihaz kimliğini fault türüne çevirir"**
+3. (rowsByDevice / deviceKind / emsFaults) **"alarmları konsol fault şekline çevirir (kind + unit)"**
+4. (rowsByDevice / deviceKind / emsFaults > buildEmsState — canlı telemetri → konsol state) **"bankalar, HVAC, AUX ve site durumu eşlenir"**
+5. (rowsByDevice / deviceKind / emsFaults > buildEmsState — canlı telemetri → konsol state) **"raf telemetrisi geldiğinde racks SAYI dizisi olur (mimic bekler)"**
+6. (rowsByDevice / deviceKind / emsFaults > buildEmsState — canlı telemetri → konsol state) **"veri yokken İSKELET üretilir (2 banka + 8 HVAC); sentetik DEĞER yok"**
+7. (rowsByDevice / deviceKind / emsFaults > buildEmsState — canlı telemetri → konsol state) **"BSC Manual → maintenance modu; aktif BSC arızası → isolated"**
+8. (rowsByDevice / deviceKind / emsFaults > buildEmsState — canlı telemetri → konsol state) **"koşu kayıtları olay günlüğüne düşer (A2)"**
+9. (rowsByDevice / deviceKind / emsFaults > buildEmsState — canlı telemetri → konsol state) **"loglar konsol satırına çevrilir (severity + mesaj)"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/history.test.js` (10 test)
+
+1. (bucketTs — bucket hizalama (SPEC K8)) **"ISO zamanı adım sınırına indirger"**
+2. (bucketTs — bucket hizalama (SPEC K8)) **"tam sınır değerini değiştirmez"**
+3. (bucketTs — bucket hizalama (SPEC K8)) **"geçersiz tarihte null döner"**
+4. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki) **"/fields/<uuid>/ui/ yolundan saha kimliğini çıkarır"**
+5. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki) **"önek yoksa null döner"**
+6. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları) **"konteyner satırlarını + PCS gücünü 1 dk kovada toplar"**
+7. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları) **"boş girdi → boş dizi"**
+8. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları > energyTodayFromContainers — günlük sayaç deltası) **"delivered/received farkını MWh olarak toplar"**
+9. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları > energyTodayFromContainers — günlük sayaç deltası) **"veri yoksa undefined döner"**
+10. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları > energyTodayFromContainers — günlük sayaç deltası > pcsHistoryFromRows — PCS örnekleri) **"cihaz başına kovalar; MW/Mvar ve IGBT max"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/live-ems.test.js` (7 test)
+
+1. (splitAlarmId) **"deviceId:alarmName biçimini parçalar"**
+2. (splitAlarmId > commandPlan — konsol komutu → backend çağrısı) **"startup → fl01_start manevrası"**
+3. (splitAlarmId > commandPlan — konsol komutu → backend çağrısı) **"shutdown/stop → bsc_stop + DC şalter açma"**
+4. (splitAlarmId > commandPlan — konsol komutu → backend çağrısı) **"bakım gir/çıkış ve kalibrasyon kataloğa bağlanır"**
+5. (splitAlarmId > commandPlan — konsol komutu → backend çağrısı) **"DC şalter ve raf kontaktörü banka eşlemesi"**
+6. (splitAlarmId > commandPlan — konsol komutu → backend çağrısı) **"HVAC aç/kapa ve mod"**
+7. (splitAlarmId > commandPlan — konsol komutu → backend çağrısı) **"desteklenmeyen komutlar net ret döner"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/live.test.js` (4 test)
+
+1. (fetchLiveSnapshot — canlı iki kaynak birleşimi) **"container satırları + site PCS + derived birleşir"**
+2. (fetchLiveSnapshot — canlı iki kaynak birleşimi) **"stationKey yoksa ilk istasyon"**
+3. (fetchLiveSnapshot — canlı iki kaynak birleşimi) **"fieldId çözülemezse hata"**
+4. (fetchLiveSnapshot — canlı iki kaynak birleşimi) **"topoloji boşsa station_not_found"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/market.test.js` (3 test)
+
+1. (buildMarketDay — EPİAŞ seri seti (K9)) **"üç seri 24 saati tam ise gerçek gün üretir"**
+2. (buildMarketDay — EPİAŞ seri seti (K9)) **"maxPrice üstünü sınırlar"**
+3. (buildMarketDay — EPİAŞ seri seti (K9)) **"eksik seri veya eksik saat → null (sentetik sete düşer)"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/snapshot.test.js` (19 test)
+
+1. (valueOf / numberOf / contactOf — yardımcılar) **"isimle değer bulur; yoksa undefined"**
+2. (valueOf / numberOf / contactOf — yardımcılar) **"numberOf yalnız sonlu sayı döner"**
+3. (valueOf / numberOf / contactOf — yardımcılar) **"contactOf 1/0 → kapalı/açık"**
+4. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"BSC bankası: SOC/SOH/limit/durum"**
+5. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"boş satır → null (veri yok)"**
+6. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"PCS ünitesi: IGBT/reaktör/hacim/izolasyon (V1.0 register'ları)"**
+7. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"PCS ünitesi: durum metni + güç"**
+8. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"HVAC ünitesi: durum + sıcaklıklar"**
+9. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli) **"raf blokları: konum çözümü, bus ofseti, alanlar"**
+10. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli) **"FSS: birinci kademe → alarm, mod"**
+11. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi) **"raisch/ack/resolved olaylarını deviceId ile eşler"**
+12. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak) **"kesici ve topraklama pozisyonlarını eşler"**
+13. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme) **"aktif alarm → active fault; ack ve çözüm alanları taşınır"**
+14. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme) **"kapanmış alarm → resolved fault"**
+15. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme) **"ünite bank/PCS/HVAC ve fider eşlemesi"**
+16. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme) **"veri olmayan cihaz listeye eklenmez"**
+17. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme) **"alarmlar fault şekline çevrilir"**
+18. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme > alarmsForStation — alarmları istasyona göre ayırır) **"yalnız istasyonun PCS/MV/konteyner alarmları kalır"**
+19. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme > alarmsForStation — alarmları istasyona göre ayırır) **"saha-geneli alarm yalnız ilk istasyonda kalır (rozet çift saymaz)"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/container/src/adapter/topology.test.js` (4 test)
+
+1. (buildStationTopologies — backend topolojisini şablona uygular (K13)) **"iki istasyon üretir; fider hücre/üniteleri backend'den gelir"**
+2. (buildStationTopologies — backend topolojisini şablona uygular (K13)) **"statik şablon detayları korunur (ünite modeli, hücreler)"**
+3. (buildStationTopologies — backend topolojisini şablona uygular (K13)) **"units verilmezse fiderlerden türetir"**
+4. (buildStationTopologies — backend topolojisini şablona uygular (K13)) **"boş/yok topoloji → null (statik şablon korunur)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -71,188 +187,143 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/features/demo-data/buildDevices.test.ts` (7 test)
+### `apps/site/src/adapter/auth.test.js` (5 test)
 
-1. (buildDevices (UC-9, AK-9.1/9.3)) **"HVAC satırlarından durum/mode/sıcaklık/alarm türetir"**
-2. (buildDevices (UC-9, AK-9.1/9.3)) **"HVAC telemetrisi yoksa undefined (güvenli varsayılan)"**
-3. (buildDevices (UC-9, AK-9.1/9.3)) **"PM5340 satırlarından AUX ölçümü"**
-4. (buildDevices (UC-9, AK-9.1/9.3)) **"CONTROL-PANEL-IO kuru kontaklarından FSS durumu"**
-5. (buildDevices (UC-9, AK-9.1/9.3)) **"FSS disablements + vents okunur"**
-6. (buildDevices (UC-9, AK-9.1/9.3)) **"FSS telemetrisi yoksa undefined"**
-7. (buildDevices (UC-9, AK-9.1/9.3)) **"IMD ve DC ölçümü"**
+1. (uiRole — backend rolü → UI rolü (SPEC K10)) **"admin ve developer → Admin"**
+2. (uiRole — backend rolü → UI rolü (SPEC K10)) **"teknik → Engineer (komut + configure üst kümesi)"**
+3. (uiRole — backend rolü → UI rolü (SPEC K10)) **"guest ve boss → Viewer (en dar yetki)"**
+4. (uiRole — backend rolü → UI rolü (SPEC K10)) **"bilinmeyen/boş rol → Viewer (fail-closed)"**
+5. (uiRole — backend rolü → UI rolü (SPEC K10)) **"büyük/küçük harf duyarsızdır"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/features/demo-data/buildTrendSeries.test.ts` (8 test)
+### `apps/site/src/adapter/clock.test.js` (2 test)
 
-1. (buildTrendSeries (FR-6.1 / AK-6.1)) **"SOC'yi zaman kovasında ortalar"**
-2. (buildTrendSeries (FR-6.1 / AK-6.1)) **"gücü toplar (kW→MW)"**
-3. (buildTrendSeries (FR-6.1 / AK-6.1)) **"sıcaklıkta maks değeri alır"**
-4. (buildTrendSeries (FR-6.1 / AK-6.1)) **"PCS 'Highest Cell Temperature' kanoniksiz de sıcaklık serisine girer"**
-5. (buildTrendSeries (FR-6.1 / AK-6.1)) **"TREND_SOURCE_NAMES 3 field-tier kaynağı içerir"**
-6. (buildTrendSeries (FR-6.1 / AK-6.1)) **"boş veride boş seriler döner (AK-6.3)"**
-7. (buildTrendSeries (FR-6.1 / AK-6.1)) **"K-18: trendBands — güç min ±1 MW"**
-8. (buildTrendSeries (FR-6.1 / AK-6.1)) **"K-18: trendBands — büyük yükte güç bandı büyür"**
+1. (clock — yerel saat gösterimi) **"canlı epoch değerini UTC değil yerel saatle yazar"**
+2. (clock — yerel saat gösterimi) **"demo saniyesini olduğu gibi yazar (gün taşması dahil)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/features/demo-data/demo-permissives.test.ts` (6 test)
+### `apps/site/src/adapter/commands.test.js` (4 test)
 
-1. (derivePermissives (UC-5, referans sim.permissives)) **"referans madde başlıklarını üretir (8 madde + FSS)"**
-2. (derivePermissives (UC-5, referans sim.permissives)) **"sağlıklı durumda tüm kontroller ok"**
-3. (derivePermissives (UC-5, referans sim.permissives)) **"toprak kapalı → hard fail (yalnız earthing hard)"**
-4. (derivePermissives (UC-5, referans sim.permissives)) **"PCS arızası → PCS ready + fault/maintenance fail (hard değil)"**
-5. (derivePermissives (UC-5, referans sim.permissives)) **"istem isteği available üstünde → madde 8 fail"**
-6. (derivePermissives (UC-5, referans sim.permissives) > deriveStartupChecks (FL-01)) **"5 site availability satırı üretir"**
+1. (commandPayload — UI komutu → sunucu gövdesi (strict şema)) **"yalnız tanımlı alanları taşır"**
+2. (commandPayload — UI komutu → sunucu gövdesi (strict şema)) **"telemetri satırlarında unit yalnız verilmişse gönderilir"**
+3. (commandPayload — UI komutu → sunucu gövdesi (strict şema)) **"params ve timer aynen geçer"**
+4. (commandPayload — UI komutu → sunucu gövdesi (strict şema)) **"tanımsız alanlar gövdeye sızmaz"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/features/demo-data/demo-portfolio.test.ts` (6 test)
+### `apps/site/src/adapter/history.test.js` (11 test)
 
-1. (demo-portfolio (UC-11)) **"AK-11.2: iki proje tanımlıdır"**
-2. (demo-portfolio (UC-11)) **"AK-11.3: tam olarak bir proje canlıdır"**
-3. (demo-portfolio (UC-11)) **"canlı proje kimliği DEMO_TOPOLOGY ile hizalıdır"**
-4. (demo-portfolio (UC-11)) **"proje id'leri benzersizdir"**
-5. (demo-portfolio (UC-11)) **"statik proje canlı değildir ve solar kaynak taşır"**
-6. (demo-portfolio (UC-11)) **"findPortfolioProject id ile bulur, yoksa undefined"**
-
-[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
-
-### `apps/site/src/features/demo-data/demo-stations.test.ts` (14 test)
-
-1. (demo-stations) **"2 istasyon × 9 ünite: BESS#1–9 ve BESS#10–18 (gdems stationTopo)"**
-2. (demo-stations) **"K-18: her istasyon kendi PCS çiftini ve MV simülatörünü kullanır"**
-3. (demo-stations) **"AK-11.6: collector MV STATION ve hücre eşlemesi"**
-4. (demo-stations) **"stationForUnit doğru istasyonu döner"**
-5. (demo-stations) **"AK-11.5: stationTopo çizimi değiştirmez — 2 fider, üniteler yeniden numaralı"**
-6. (demo-stations) **"stateForStation üniteleri ve iki fiderin gücünü süzer"**
-7. (demo-stations) **"stationTopo orijinal DEMO_TOPOLOGY'yi bozmaz"**
-8. (demo-stations > kollektör tipi + illüstratif PV (AK-11.9)) **"collectorType kuralı: >50 MW → Metal Clad, aksi MV station"**
-9. (demo-stations > kollektör tipi + illüstratif PV (AK-11.9)) **"demoPlantTotals: BESS 62.1 (18 × 2 × 1.725) + PV ≈ 43.4 → Metal Clad"**
-10. (demo-stations > kollektör tipi + illüstratif PV (AK-11.9)) **"DEMO_SOURCE: 2 PV istasyonu × 7 inverter"**
-11. (demo-stations > kollektör tipi + illüstratif PV (AK-11.9) > stationsForContainers (UC-13)) **"station etiketine göre konteynerleri istasyonlara atar"**
-12. (demo-stations > kollektör tipi + illüstratif PV (AK-11.9) > stationsForContainers (UC-13)) **"eksik etiketli istasyon ilk konteynere düşer (fallback)"**
-13. (demo-stations > kollektör tipi + illüstratif PV (AK-11.9) > stationsForContainers (UC-13)) **"etiket yoksa tüm konteynerler her istasyona (legacy)"**
-14. (demo-stations > kollektör tipi + illüstratif PV (AK-11.9) > stationsForContainers (UC-13) > stationsFromTopology — tek fiderli istasyon) **"B fideri olmayan istasyonu boş fiderle eşler (çökmez)"**
+1. (bucketTs — bucket hizalama (SPEC K8)) **"ISO zamanı adım sınırına indirger"**
+2. (bucketTs — bucket hizalama (SPEC K8)) **"tam sınır değerini değiştirmez"**
+3. (bucketTs — bucket hizalama (SPEC K8)) **"geçersiz tarihte null döner"**
+4. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki) **"/fields/<uuid>/ui/ yolundan saha kimliğini çıkarır"**
+5. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki) **"önek yoksa null döner"**
+6. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları) **"konteyner satırlarını + PCS gücünü 1 dk kovada toplar"**
+7. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları) **"boş girdi → boş dizi"**
+8. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları > energyTodayFromContainers — günlük sayaç deltası) **"delivered/received farkını MWh olarak toplar"**
+9. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları > energyTodayFromContainers — günlük sayaç deltası) **"veri yoksa undefined döner"**
+10. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları > energyTodayFromContainers — günlük sayaç deltası > pcsHistoryFromRows — PCS örnekleri) **"cihaz başına kovalar; MW/Mvar ve IGBT max"**
+11. (bucketTs — bucket hizalama (SPEC K8) > fieldIdFromPath — tünel yolu öneki > aggregatePlantSamples — saha trend kovaları > energyTodayFromContainers — günlük sayaç deltası > pcsHistoryFromRows — PCS örnekleri > ownRows — cihaz ayrımı) **"aynı isimli başka cihazın satırını eler"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/features/demo-data/demo-teias.test.ts` (5 test)
+### `apps/site/src/adapter/live.test.js` (4 test)
 
-1. (demo-teias (UC-6, FR-6.3)) **"telemetri 20 satır + komut 8 satır"**
-2. (demo-teias (UC-6, FR-6.3)) **"SoH enerji + anlık SOC + reaktif türetir"**
-3. (demo-teias (UC-6, FR-6.3)) **"available power PCS limitlerinden (MW)"**
-4. (demo-teias (UC-6, FR-6.3)) **"LFSM-U/O frekansa göre"**
-5. (demo-teias (UC-6, FR-6.3)) **"charging/discharging durumu P işaretinden"**
-
-[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
-
-### `apps/site/src/features/demo-data/demo-topology.test.ts` (7 test)
-
-1. (demo-topology (UC-1/T-1, K1)) **"istasyon şablonu 9 ünite (A/H04 1–5, B/H05 6–9); toplam 2×9 = 18"**
-2. (demo-topology (UC-1/T-1, K1)) **"fider yönü gdems ile aynı: A→H04, B→H05"**
-3. (demo-topology (UC-1/T-1, K1)) **"hücre motor/esMotor/auxTr bayraklarını taşır"**
-4. (demo-topology (UC-1/T-1, K1)) **"RMU toprak ayırıcısını (ES) ve motorlu H02'yi taşır"**
-5. (demo-topology (UC-1/T-1, K1)) **"konteyner künyesini (bus/rack/sections/aux/fss) taşır"**
-6. (demo-topology (UC-1/T-1, K1)) **"limitlerde tripC/zeroPowerMW taşır"**
-7. (demo-topology (UC-1/T-1, K1)) **"hücre aksiyonunu demo-MV komut adına eşler"**
+1. (fetchLiveSnapshot — canlı iki kaynak birleşimi) **"container satırları + site PCS + derived birleşir"**
+2. (fetchLiveSnapshot — canlı iki kaynak birleşimi) **"stationKey yoksa ilk istasyon"**
+3. (fetchLiveSnapshot — canlı iki kaynak birleşimi) **"fieldId çözülemezse hata"**
+4. (fetchLiveSnapshot — canlı iki kaynak birleşimi) **"topoloji boşsa station_not_found"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/features/demo-data/demoApi.test.ts` (3 test)
+### `apps/site/src/adapter/market.test.js` (5 test)
 
-1. (demoApi execute — systems passthrough (UC-13)) **"executeOperation systems gönderir"**
-2. (demoApi execute — systems passthrough (UC-13)) **"executeManeuver systems gönderir"**
-3. (demoApi execute — systems passthrough (UC-13)) **"systems yokken gönderilmez"**
-
-[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
-
-### `apps/site/src/features/demo-data/demoManeuverApi.test.ts` (2 test)
-
-1. (demoManeuverApi (UC-7, FR-7.1)) **"FL-01…FL-05 kayıtları demo kataloğunda listelenir"**
-2. (demoManeuverApi (UC-7, FR-7.1)) **"kapsam gerçek PCS cihaz setine indirgenir"**
+1. (buildMarketDay — EPİAŞ seri seti (K9)) **"üç seri 24 saati tam ise gerçek gün üretir"**
+2. (buildMarketDay — EPİAŞ seri seti (K9)) **"maxPrice üstünü sınırlar"**
+3. (buildMarketDay — EPİAŞ seri seti (K9)) **"yalnız PTF varsa gün üretilir; SMF/GİP eksik saatleri null kalır"**
+4. (buildMarketDay — EPİAŞ seri seti (K9)) **"kısmi SMF: yalnız yayınlanmış saatler dolu, sonrası null"**
+5. (buildMarketDay — EPİAŞ seri seti (K9)) **"PTF'de hiç nokta yoksa null (sentetik sete düşer)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/features/demo-data/deriveKpis.test.ts` (4 test)
+### `apps/site/src/adapter/pcs-groups.test.js` (7 test)
 
-1. (deriveKpis (FR-4.1 / AK-4.1)) **"ortalama SOC/SOH ve mod türetir"**
-2. (deriveKpis (FR-4.1 / AK-4.1)) **"UC-13: BSC ChargeStatus varsa mod istasyon bazlıdır (PCS paylaşımlı olsa da)"**
-3. (deriveKpis (FR-4.1 / AK-4.1) > deriveAlerts (FR-4.2 / AK-4.2)) **"severite sırasına göre sıralar ve alarmı öne alır"**
-4. (deriveKpis (FR-4.1 / AK-4.1) > deriveAlerts (FR-4.2 / AK-4.2)) **"uyarı yoksa boş döner"**
-
-[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
-
-### `apps/site/src/features/demo-data/mapFieldToMimicState.test.ts` (21 test)
-
-1. (fanOutUnits (FR-2.1)) **"verilen sayıda ünite üretir ve deterministiktir"**
-2. (fanOutUnits (FR-2.1)) **"PCS gücünü BÖLMEZ (her grup PCS'i aynı setpoint'i taşır); kopyalar işaretli"**
-3. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"legacy (etketsiz) tek prototipi iki istasyona fan-out eder (2×9 = 18)"**
-4. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"her fiderin son ünitesinde H03 (hat sonu) yoktur"**
-5. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"banka A→BSC-1, banka B→BSC-2 eşler (birebir — sunumsal offset yok)"**
-6. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"PCS durum kodlarını eşler (2→chg, 3→dis)"**
-7. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"istasyon toplam gücünü korur (POI işaretli)"**
-8. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"hücre ΔV türetir (3.400−3.350 V → 50 mV)"**
-9. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"raf başına SOC/V/I türetir (UC-5, FR-5.2)"**
-10. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"BSC state (30036) ve çevrimiçi raf (30038) telemetrisini banka durumuna taşır"**
-11. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"demo-MV telemetrisinden station pozisyonu okur"**
-12. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"MV telemetrisi yokken fail-closed: kesici AÇIK + ölçüm 0 (uydurma nominal yok)"**
-13. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"fider CT: H04 = fider A, H05 = fider B (topolojiden; eskiden ters)"**
-14. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6)) **"boş konteynerde boş ünite listesi döner"**
-15. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6) > mapFieldToMimicState — container cihazları (UC-9)) **"AK-9.1: HVAC/AUX/FSS/IMD/DC ünite durumuna bağlanır"**
-16. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6) > mapFieldToMimicState — container cihazları (UC-9)) **"AK-9.2: fan-out yeni cihazları tüm ünitelere kopyalar; ambient outside temp"**
-17. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6) > mapFieldToMimicState — container cihazları (UC-9)) **"AK-9.3: cihaz telemetrisi yoksa alanlar tanımsız, throw yok"**
-18. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6) > mapFieldToMimicState — container cihazları (UC-9) > UC-13 istasyon-bazlı fan-out) **"iki konteyner topolojiye göre iki istasyona bölünür; SOC ayrışır"**
-19. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6) > mapFieldToMimicState — container cihazları (UC-9) > UC-13 istasyon-bazlı fan-out) **"etiket yoksa legacy tek prototip (güç korunumu) korunur"**
-20. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6) > mapFieldToMimicState — container cihazları (UC-9) > UC-13 istasyon-bazlı fan-out) **"K-18: istasyon PCS çifti — station1 PCS-1/2, station2 PCS-3/4"**
-21. (fanOutUnits (FR-2.1) > mapFieldToMimicState (FR-2.2..FR-2.6) > mapFieldToMimicState — container cihazları (UC-9) > UC-13 istasyon-bazlı fan-out) **"UC-13: BSC ChargeStatus bankaya taşınır (istasyon modu için)"**
+1. (pcsBankGroups — saha kompozisyonu) **"Wattox: 2 PCS ↔ 2 banka bire bir eşleşir"**
+2. (pcsBankGroups — saha kompozisyonu) **"PE BCI: 1 PCS ↔ 2 banka birlikte gruplanır"**
+3. (pcsBankGroups — saha kompozisyonu) **"pcs yoksa boş dizi (crash yok)"**
+4. (pcsBankGroups — saha kompozisyonu > pcsReady / pcsGroupCap / pcsGroupEnergy) **"fault/off/undefined durumda hazır değil; online banka şartı"**
+5. (pcsBankGroups — saha kompozisyonu > pcsReady / pcsGroupCap / pcsGroupEnergy) **"PE: tek PCS'in sınırı iki bankanın BSC limitleri toplamıyla min'lenir"**
+6. (pcsBankGroups — saha kompozisyonu > pcsReady / pcsGroupCap / pcsGroupEnergy) **"Wattox: her PCS kendi bankasının limitiyle sınırlı"**
+7. (pcsBankGroups — saha kompozisyonu > pcsReady / pcsGroupCap / pcsGroupEnergy) **"PE: SOC ortalaması ve MWh toplamı iki bankayı kapsar"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/features/demo-data/useTargetSocWatcher.test.ts` (3 test)
+### `apps/site/src/adapter/pcs-pe.test.js` (5 test)
 
-1. (useTargetSocWatcher saf türevleri (UC-5)) **"socOf scope ortalamasını verir"**
-2. (useTargetSocWatcher saf türevleri (UC-5)) **"targetReached yönü doğru uygular"**
-3. (useTargetSocWatcher saf türevleri (UC-5)) **"matchingRunStarted setAt'ten sonra başlayan yön run'ını arar (yarış koruması)"**
-
-[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
-
-### `apps/site/src/lib/demo-theme.test.tsx` (2 test)
-
-1. (useDemoTheme) **"localStorage dark → mount anında (senkron) data-theme dark uygular"**
-2. (useDemoTheme) **"setTheme('light') → değişkenleri ve localStorage'ı günceller"**
+1. (PE PCSK 4390 + BCI — UI parçası (SPEC SIMULATOR-PE-BCI)) **"3003 + 76 satırları PE olarak tanınır; Wattox satırları tanınmaz"**
+2. (PE PCSK 4390 + BCI — UI parçası (SPEC SIMULATOR-PE-BCI)) **"ON + negatif şebeke gücü → şarj; pMW işareti Wattox ile aynı (+ deşarj)"**
+3. (PE PCSK 4390 + BCI — UI parçası (SPEC SIMULATOR-PE-BCI)) **"ON + ~0 kW → stby; 17 → fault + F56 metni; 2 → stop / AC açık"**
+4. (PE PCSK 4390 + BCI — UI parçası (SPEC SIMULATOR-PE-BCI)) **"buildPcs PE satırlarını PE kurucusuna yönlendirir"**
+5. (PE PCSK 4390 + BCI — UI parçası (SPEC SIMULATOR-PE-BCI)) **"istasyon PCS listesi PCS-1/3 → ünite başına tek PE PCS"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/lib/site-field.test.ts` (2 test)
+### `apps/site/src/adapter/plant-ratings.test.js` (7 test)
 
-1. (postLoginDestination) **"fieldId varsa portföy sayfasına yönlendirir (UC-11)"**
-2. (postLoginDestination) **"fieldId boşsa açık hata döner"**
-
-[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
-
-### `apps/site/src/pages/DemoDevicesPage.test.tsx` (3 test)
-
-1. (DemoDevicesPage — istasyon bazlı ağaç) **"istasyon 2: Battery groups BESS#10–18 listelenir"**
-2. (DemoDevicesPage — istasyon bazlı ağaç) **"istasyon 2: BESS#10 seçilince battery alt sekmeleri açılır"**
-3. (DemoDevicesPage — istasyon bazlı ağaç) **"istasyon 1: BESS#1–9 listelenir (regresyon)"**
+1. (Kurulu saha değerleri — 4 konteyner, PE PCSK 4390, 14 MWe) **"ünite başına tek PCS → pe-bci; iki PCS → wattox"**
+2. (Kurulu saha değerleri — 4 konteyner, PE PCSK 4390, 14 MWe) **"PE sahası: 4 × 4390 kW = 17,56 MW ve 4 × 3,568 = 14,272 MWh"**
+3. (Kurulu saha değerleri — 4 konteyner, PE PCSK 4390, 14 MWe) **"Wattox sahası eski değerlerde kalır: 8 × 1725 kVA = 13,8 MW"**
+4. (Kurulu saha değerleri — 4 konteyner, PE PCSK 4390, 14 MWe) **"activateTopology: görünümlerin tuttuğu `unit` referansı yeni değerleri görür, istasyon nesnesi bozulmaz"**
+5. (Kurulu saha değerleri — 4 konteyner, PE PCSK 4390, 14 MWe) **"POI gücü lisans gücünü aşamaz"**
+6. (Kurulu saha değerleri — 4 konteyner, PE PCSK 4390, 14 MWe) **"açık toprak ayırıcı (open metni) topraklı sayılmaz"**
+7. (Kurulu saha değerleri — 4 konteyner, PE PCSK 4390, 14 MWe) **"duran enerji: SOC limitlerine göre; bilinmeyen banka sayılmaz, eksiye düşmez"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/pages/DemoFieldPage.test.tsx` (4 test)
+### `apps/site/src/adapter/snapshot.test.js` (20 test)
 
-1. (DemoFieldPage — site layout (UC-4)) **"ortak üst blok + site yerleşimini render eder"**
-2. (DemoFieldPage — site layout (UC-4)) **"hata durumunda uyarı gösterir ama sayfa render olur"**
-3. (DemoFieldPage — site layout (UC-4)) **"istasyon seçici var (2 istasyon × 9 ünite; çizim aktif istasyonu gösterir)"**
-4. (DemoFieldPage — site layout (UC-4)) **"DemoMimic mount olurken tema değişkenlerini light'a EZMEZ (dark korunur)"**
+1. (valueOf / numberOf / contactOf — yardımcılar) **"isimle değer bulur; yoksa undefined"**
+2. (valueOf / numberOf / contactOf — yardımcılar) **"numberOf yalnız sonlu sayı döner"**
+3. (valueOf / numberOf / contactOf — yardımcılar) **"contactOf 1/0 → kapalı/açık"**
+4. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"BSC bankası: SOC/SOH/limit/durum"**
+5. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"boş satır → null (veri yok)"**
+6. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"PCS ünitesi: IGBT/reaktör/hacim/izolasyon (V1.0 register'ları)"**
+7. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"PCS ünitesi: durum metni + güç"**
+8. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme) **"HVAC ünitesi: durum + sıcaklıklar"**
+9. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli) **"raf blokları: konum çözümü, bus ofseti, alanlar"**
+10. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli) **"FSS: birinci kademe → alarm, mod"**
+11. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi) **"raisch/ack/resolved olaylarını deviceId ile eşler"**
+12. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak) **"kesici ve topraklama pozisyonlarını eşler"**
+13. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme) **"aktif alarm → active fault; ack ve çözüm alanları taşınır"**
+14. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme) **"kapanmış alarm → resolved fault"**
+15. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme) **"ünite bank/PCS/HVAC ve fider eşlemesi"**
+16. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme) **"veri olmayan cihaz listeye eklenmez"**
+17. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme) **"RMU H02 pozisyonu MV ayırıcısından gelir (PCS AC şalteri değil)"**
+18. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme) **"alarmlar fault şekline çevrilir"**
+19. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme > alarmsForStation — alarmları istasyona göre ayırır) **"yalnız istasyonun PCS/MV/konteyner alarmları kalır"**
+20. (valueOf / numberOf / contactOf — yardımcılar > buildBank / buildPcs / buildHvac — cihaz eşleme > buildRacks / buildFss — canlı raf + yangın paneli > attachFaultHistory — log_events → arıza zaman çizelgesi > buildMvStation — kesici/toprak > alarmsToFaults — arıza eşleme > buildLiveStationState — istasyon eşleme > alarmsForStation — alarmları istasyona göre ayırır) **"saha-geneli alarm yalnız ilk istasyonda kalır (rozet çift saymaz)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `apps/site/src/pages/DemoProjectsPage.test.tsx` (3 test)
+### `apps/site/src/adapter/topology.test.js` (4 test)
 
-1. (DemoProjectsPage (UC-11)) **"AK-11.1/11.2: başlık, iki proje ve haritayı render eder"**
-2. (DemoProjectsPage (UC-11)) **"AK-11.6: PTF kartı, Asset management ve Market paneli görünür"**
-3. (DemoProjectsPage (UC-11)) **"harita lejantı ve New project yer tutucusu vardır"**
+1. (buildStationTopologies — backend topolojisini şablona uygular (K13)) **"iki istasyon üretir; fider hücre/üniteleri backend'den gelir"**
+2. (buildStationTopologies — backend topolojisini şablona uygular (K13)) **"statik şablon detayları korunur (ünite modeli, hücreler)"**
+3. (buildStationTopologies — backend topolojisini şablona uygular (K13)) **"units verilmezse fiderlerden türetir"**
+4. (buildStationTopologies — backend topolojisini şablona uygular (K13)) **"boş/yok topoloji → null (statik şablon korunur)"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `apps/site/src/registers/equipment.test.js` (6 test)
+
+1. (ekipman başına register listesi) **"her ekipmanda kod ve kimlik benzersizdir, ilk register listede vardır"**
+2. (ekipman başına register listesi) **"PE PCS listesi BCI config'indeki her adresi içerir"**
+3. (ekipman başına register listesi) **"PCS seçiliyken BSC register'ı bulunmaz"**
+4. (ekipman başına register listesi) **"listedeki her kod kendi register'ını açar"**
+5. (ekipman başına register listesi) **"BSC aramasında rack adresi de çözülür"**
+6. (ekipman başına register listesi) **"cihaz kimliği konteynere göre değişir"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -304,7 +375,7 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `packages/core/src/modbus/client.test.ts` (8 test)
+### `packages/core/src/modbus/client.test.ts` (11 test)
 
 1. (ModbusTcpClient (T3)) **"connect başarılı: bağlı durum + reconnect sayacı sıfırlanır"**
 2. (ModbusTcpClient (T3)) **"connect error eventi → 'Modbus connection failed' hatası"**
@@ -314,6 +385,9 @@
 6. (ModbusTcpClient (T3)) **"socket close eventi bağlantıyı düşürür"**
 7. (ModbusTcpClient (T3)) **"bağlıyken socket error eventi bağlantıyı düşürür"**
 8. (ModbusTcpClient (T3)) **"reconnect: cleanup + bekleme sonrası yeniden connect"**
+9. (ModbusTcpClient (T3) > ModbusTcpClient — istek zaman aşımı (kaçak yanıt soketi kilitleyemez)) **"yanıt gelmezse varsayılan 5000 ms'de zaman aşımı + bağlantı düşmüş işaretlenir"**
+10. (ModbusTcpClient (T3) > ModbusTcpClient — istek zaman aşımı (kaçak yanıt soketi kilitleyemez)) **"zaman aşımından SONRA yeni istek 'Not connected' ile hızlıca düşer (asılı kalmaz)"**
+11. (ModbusTcpClient (T3) > ModbusTcpClient — istek zaman aşımı (kaçak yanıt soketi kilitleyemez)) **"zamanında dönen istek normal sonuç verir (timeout yanlış tetiklenmez)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -391,6 +465,12 @@
 ### `packages/core/src/modbus/utils.test.ts` (1 test)
 
 1. (randomFloat) **"[0,1) aralığında döner — 100 örneklem"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/core/src/sql/postgres-adapter.test.ts` (1 test)
+
+1. (PostgresAdapter — havuz hata dayanikliligi) **"boşta bağlantı kesilmesi (Pool 'error') süreci çökertmez, loglar"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -474,6 +554,102 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `packages/management-extensions/gd-ems-container/src/extension.test.ts` (10 test)
+
+1. (readContainerParams — strict doğrulama) **"geçerli parametreler"**
+2. (readContainerParams — strict doğrulama) **"konteyner yok / key yok / ters sıcaklık reddedilir"**
+3. (readContainerParams — strict doğrulama > computeContainer — türetilmiş durum + hazırlık eksenleri) **"sağlıklı konteyner hazır"**
+4. (readContainerParams — strict doğrulama > computeContainer — türetilmiş durum + hazırlık eksenleri) **"yangın sinyali güvenliği düşürür"**
+5. (readContainerParams — strict doğrulama > computeContainer — türetilmiş durum + hazırlık eksenleri) **"açık kapı güvenliği düşürür"**
+6. (readContainerParams — strict doğrulama > computeContainer — türetilmiş durum + hazırlık eksenleri) **"IMD alarmı veya düşük direnç imdOk'u düşürür"**
+7. (readContainerParams — strict doğrulama > computeContainer — türetilmiş durum + hazırlık eksenleri) **"aşırı sıcaklık hazırlığı düşürür"**
+8. (readContainerParams — strict doğrulama > computeContainer — türetilmiş durum + hazırlık eksenleri) **"veri yoksa güvenli varsayılan: ready=false"**
+9. (readContainerParams — strict doğrulama > computeContainer — türetilmiş durum + hazırlık eksenleri > GdEmsContainerExtension — onControl yayını) **"her konteyner için derived.put çağırır"**
+10. (readContainerParams — strict doğrulama > computeContainer — türetilmiş durum + hazırlık eksenleri > GdEmsContainerExtension — onControl yayını) **"activate geçersiz parametrede fail-fast"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/management-extensions/gd-pms-site/src/extension.test.ts` (38 test)
+
+1. (readSiteParams — strict parametre doğrulama) **"geçerli parametreler"**
+2. (readSiteParams — strict parametre doğrulama) **"poi geçersiz eşikleri reddedilir"**
+3. (readSiteParams — strict parametre doğrulama) **"istasyon yok / key yok / ters sıcaklık reddedilir"**
+4. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler) **"sağlıklı istasyon: POI, SOC, kullanılabilir güç, hazır"**
+5. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler) **"aşırı sıcaklık hazırlığı düşürür"**
+6. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler) **"PCS fault durumu hazırlığı düşürür"**
+7. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler) **"veri yoksa güvenli varsayılan: ready=false"**
+8. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler) **"BSC bu tier'da yoksa bscOnline 'bilinmiyor' (undefined) ve ready=false"**
+9. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları) **"deadband içinde 0; kademe maxStep ile kırpılır"**
+10. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları) **"kapalıysa hiç yazmaz"**
+11. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları) **"ready değilse yazmaz"**
+12. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları) **"deadband içindeki hata yazmaz"**
+13. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları) **"kademe PCS'lere bölünür (discharge)"**
+14. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları) **"negatif hedef charge komutuna, sıfır set_power_zero'ya gider"**
+15. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları) **"PCS limitleri hedefi kırpar"**
+16. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını) **"activate geçersiz parametrede fail-fast"**
+17. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program) **"geçerli program çözülür"**
+18. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program) **"eksik/geçersiz alanlar → undefined"**
+19. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi) **"her bank hedefe ulaşınca o birim biter (chg ≥ target−0.005)"**
+20. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi) **"deşarjda hedef ≤ target+0.005"**
+21. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi) **"daha önce durdurulan birim tekrar durdurulmaz"**
+22. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi) **"AK-1.1 — tabanda (3.5) deşarj limiti sıfırken birim tamamlanır"**
+23. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi) **"AK-1.2 — tavanda (97) şarj limiti sıfırken birim tamamlanır"**
+24. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi) **"AK-1.3 — limit açıkken Δ bandı tamamlamaz"**
+25. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi) **"AK-1.4 — limit satırı yoksa limit terimi kapalıdır"**
+26. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi) **"AK-1.5 — canlı senaryo: SOC 3.68, 30065 ≈ 0.491 kW/BSC → etkin-sıfır, birim tamamlanır"**
+27. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi) **"AK-1.6 — BSC başına 1 kW eşiği aşılırsa tamamlanmaz"**
+28. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı)) **"readProgramParams: programStopAt epoch sn olarak okunur"**
+29. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı)) **"süre dolunca SOC hedefe ulaşmasa da PCS'ler durdurulur ve program completed olur"**
+30. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı) > GdPmsSiteExtension — program kapanışı (FL-03 Idle)) **"hedefe ulaşan birimin PCS'lerine S06=0 + S19 yazar ve derived yayınlar"**
+31. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı) > GdPmsSiteExtension — program kapanışı (FL-03 Idle) > rest gating — rest bitmeden birim yeni programa alınmaz) **"full+rest sonrası yeni program aynı birimi içerirse 'blocked' olur ve komut yazmaz"**
+32. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı) > GdPmsSiteExtension — program kapanışı (FL-03 Idle) > rest gating — rest bitmeden birim yeni programa alınmaz > Plant controller — arbitraj / tepe kesme (v1)) **"readPlantControlParams: düz anahtarlar + geçersiz mod → manual"**
+33. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı) > GdPmsSiteExtension — program kapanışı (FL-03 Idle) > rest gating — rest bitmeden birim yeni programa alınmaz > Plant controller — arbitraj / tepe kesme (v1)) **"PTF koşulu doğruysa deşarj kararı; güç maxMW ile sınırlı"**
+34. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı) > GdPmsSiteExtension — program kapanışı (FL-03 Idle) > rest gating — rest bitmeden birim yeni programa alınmaz > Plant controller — arbitraj / tepe kesme (v1)) **"öncelik: SMF kuralı PTF'den önce değerlendirilir; PTF yoksa SMF kullanılır"**
+35. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı) > GdPmsSiteExtension — program kapanışı (FL-03 Idle) > rest gating — rest bitmeden birim yeni programa alınmaz > Plant controller — arbitraj / tepe kesme (v1)) **"SOC penceresi: şarjda arbSocMax, deşarjda reserveSoc bloğu"**
+36. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı) > GdPmsSiteExtension — program kapanışı (FL-03 Idle) > rest gating — rest bitmeden birim yeni programa alınmaz > Plant controller — arbitraj / tepe kesme (v1)) **"tepe kesme: PoC eşik üstü → şarj, altı → deşarj, bant içi → 0"**
+37. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı) > GdPmsSiteExtension — program kapanışı (FL-03 Idle) > rest gating — rest bitmeden birim yeni programa alınmaz > Plant controller — arbitraj / tepe kesme (v1)) **"manuel modda hiçbir koşul yazmaz"**
+38. (readSiteParams — strict parametre doğrulama > computeStation — türetilmiş değerler > poiStep / applyPoiControl — kapalı çevrim kapıları > GdPmsSiteExtension — onControl yayını > readProgramParams — düz anahtarlardan program > evaluateProgram — SOC'a kadar şarj/deşarj denetimi > GdPmsSiteExtension — programStopAt (zaman/enerji sınırı) > GdPmsSiteExtension — program kapanışı (FL-03 Idle) > rest gating — rest bitmeden birim yeni programa alınmaz > Plant controller — arbitraj / tepe kesme (v1)) **"applyPlantControl: kararı PCS komutlarına yazar, aynı hedefi tekrar yazmaz"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/management-runtime/src/derived.test.ts` (2 test)
+
+1. (derivedKey — tek anahtar şeması) **"fieldId + stationKey ile sabit önek üretir"**
+2. (derivedKey — tek anahtar şeması > MemoryDerivedValueStore) **"put/get round-trip"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/management-runtime/src/manifest.test.ts` (8 test)
+
+1. (validateManifest — strictly fail-fast (K7)) **"geçerli manifest kabul edilir"**
+2. (validateManifest — strictly fail-fast (K7)) **"nesne olmayan / boş girdi reddedilir"**
+3. (validateManifest — strictly fail-fast (K7)) **"geçersiz id reddedilir"**
+4. (validateManifest — strictly fail-fast (K7)) **"boş tier listesi ve bilinmeyen tier reddedilir"**
+5. (validateManifest — strictly fail-fast (K7)) **"uyumsuz sdkVersion aralığı reddedilir"**
+6. (validateManifest — strictly fail-fast (K7)) **"geçersiz aralık ifadesi reddedilir"**
+7. (validateManifest — strictly fail-fast (K7)) **"runtime sdk sürümü aralığa dahildir"**
+8. (validateManifest — strictly fail-fast (K7) > appliesToTier — tier bağlama (K6)) **"manifest tier listesine göre karar verir"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/management-runtime/src/params.test.ts` (1 test)
+
+1. (siteParamsKey — tek anahtar şeması) **"fieldId ile sabit önek üretir"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/management-runtime/src/registry.test.ts` (7 test)
+
+1. (ExtensionRegistry — statik yükleme (K7)) **"geçerli extension kaydedilir"**
+2. (ExtensionRegistry — statik yükleme (K7)) **"aynı id ikinci kez reddedilir"**
+3. (ExtensionRegistry — statik yükleme (K7)) **"uyumsuz sdkVersion reddedilir ve kaydedilmez"**
+4. (ExtensionRegistry — statik yükleme (K7)) **"tier filtresi uygulanır (K6)"**
+5. (ExtensionRegistry — statik yükleme (K7)) **"clear tüm kayıtları siler"**
+6. (ExtensionRegistry — statik yükleme (K7) > isLoadable — registry dışı ön kontrol) **"geçerli manifest döner"**
+7. (ExtensionRegistry — statik yükleme (K7) > isLoadable — registry dışı ön kontrol) **"bozuk manifest hata döner"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `packages/platform/commands/src/command-job-builder.test.ts` (16 test)
 
 1. (CommandJobBuilder.build) **"config yok → err device_not_found"**
@@ -528,39 +704,71 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `packages/platform/commands/src/operation-executor.test.ts` (31 test)
+### `packages/platform/commands/src/maneuver-snapshot.test.ts` (17 test)
 
-1. (OperationExecutor — preconditions hook (K10)) **"hook yokken davranış birebir (yürütür)"**
-2. (OperationExecutor — preconditions hook (K10)) **"hook izin verirse yürütür"**
-3. (OperationExecutor — preconditions hook (K10)) **"hook reddederse rejected + reason; begin/kanal ÇALIŞMAZ"**
-4. (OperationExecutor — preconditions hook (K10)) **"hook throw ederse precondition_error"**
-5. (OperationExecutor — preconditions hook (K10)) **"hook adı ve params'ı alır"**
-6. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"kayıt yok → rejected; begin/kanal ÇALIŞMAZ"**
-7. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"deviceTypes çözümleme + divideTotal: 200 kW → 2 PCS × 100 kW"**
-8. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"grup kısıtı (deviceIds) seçici çözümünü KESER"**
-9. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"çözüm boş → adım başarısız → failed (kademeli bozulma)"**
-10. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"sequential + onFailure stop: ilk hata kalan adımları ATLAR"**
-11. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"onFailure continue: hata sonrası devam; sonuç failed"**
-12. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"rollback: yalnızca BAŞARILI adımların kompanzasyonu, ters sıra"**
-13. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"rollback best-effort: kompanzasyon hatası diğerlerini durdurmaz"**
-14. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"begin FAIL-CLOSED: throw → rejected (run_persist_failed), kanal çalışmaz"**
-15. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"başarılı koşu: begin(running) → finish(completed) + audit zinciri"**
-16. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"finish best-effort: throw → sonuç yine döner + operation_state_update_failed"**
-17. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"timer: başarılı adımda stop planlanır (best-effort + timer_scheduled)"**
-18. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"timer: ana komut BAŞARISIZSA planlama YAPILMAZ"**
-19. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"timer schedule hatası → timer_schedule_failed; akış durmaz"**
-20. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme) **"manevra adımı + ham zincir adımı sırayla çalışır"**
-21. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme) **"uzak adım (system) B1'de kanal YOK → fail (kademeli bozulma)"**
-22. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme) **"operasyon onFailure rollback: üst rollback listesi çalışır"**
-23. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"remoteChannel VARSA uzak adım kanala delege edilir (param aktarımıyla)"**
-24. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"uzak adıma timer iletilir (options.timer → 4. argüman)"**
-25. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"uzak adım fail → operasyon failed (kademeli)"**
-26. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"UC-13: remoteSystem verilince uzak adım o konteynere yönlenir (config system override)"**
-27. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"UC-13: remoteSystem koşu kaydına (steps.remoteSystem) yazılır — istasyon ayrımı"**
-28. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"UC-13: uzak adım yanıt vermezse remote_timeout ile failed (run kilitlenmez)"**
-29. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"uzak rollback adımı: yalnızca BAŞARILI adımlar kompanse edilir (ok → rollback_step_ok)"**
-30. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C) > OperationExecutor — UI zamanlı çalıştırma (§10)) **"options.timer TÜM yerel ana adımlara uygulanır; rollback adımlarına UYGULANMAZ"**
-31. (OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C) > OperationExecutor — UI zamanlı çalıştırma (§10)) **"kayıt adımının kendi timer'ı options.timer'ı EZER"**
+1. (manevra snapshot — konteyner kataloğu) **"şemaya uyar ve adlar benzersizdir"**
+2. (manevra snapshot — konteyner kataloğu) **"her adımın komutu cihaz config'inde tanımlıdır (FR-1.2)"**
+3. (manevra snapshot — konteyner kataloğu) **"FL-01: start → Normal bekle → close sırası (C9)"**
+4. (manevra snapshot — konteyner kataloğu) **"FL-10: enter rack bayrakları + manual bekle, exit manual kullanır (K11)"**
+5. (manevra snapshot — konteyner kataloğu) **"FL-12: HVAC force_standby + BSC emergency"**
+6. (manevra snapshot — konteyner kataloğu) **"FL-09 comm_loss ve kalibrasyon manevrası konteynerde YOK"**
+7. (manevra snapshot — konteyner kataloğu) **"C8: bsc_recovery sırası"**
+8. (manevra snapshot — konteyner kataloğu) **"SANAL kalibrasyon DC komutu (K12)"**
+9. (manevra snapshot — konteyner kataloğu > manevra snapshot — site kataloğu) **"şemaya uyar (manevra + operasyon)"**
+10. (manevra snapshot — konteyner kataloğu > manevra snapshot — site kataloğu) **"FL-01 startup: S01 → S16 → S19"**
+11. (manevra snapshot — konteyner kataloğu > manevra snapshot — site kataloğu) **"FL-01 shutdown: S06=0 → S17; FL-03 idle: S06=0 → S19"**
+12. (manevra snapshot — konteyner kataloğu > manevra snapshot — site kataloğu) **"FL-04/05/11/06 operasyon olarak vardır (AK-2.5/2.6/2.7)"**
+13. (manevra snapshot — konteyner kataloğu > manevra snapshot — site kataloğu) **"operasyon uzak adımları konteyner kataloğunda çözümlenir (AK-3.4)"**
+14. (manevra snapshot — konteyner kataloğu > manevra snapshot — site kataloğu) **"estop ve bakım RMU komutlarını içerir (K13)"**
+15. (manevra snapshot — konteyner kataloğu > manevra snapshot — site kataloğu) **"FL-06 tek yol: S18 → PCS stop → BSC re-init (4 konteyner) → RMU ES aç → RMU kapat → S19"**
+16. (manevra snapshot — konteyner kataloğu > manevra snapshot — site kataloğu > manevra snapshot — kurallar ve kopya dizinler) **"rules aksiyonları katalogda çözümlenir (AK-5.x)"**
+17. (manevra snapshot — konteyner kataloğu > manevra snapshot — site kataloğu > manevra snapshot — kurallar ve kopya dizinler) **"K4: deployment kopya dizinleri yoktur"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/platform/commands/src/operation-executor.test.ts` (41 test)
+
+1. (OperationExecutor — canlı adım durumları (FR-1/FR-2)) **"koşu başında pending state listesi kalıcılaşır"**
+2. (OperationExecutor — canlı adım durumları (FR-1/FR-2)) **"adım running → done geçişleri yazılır"**
+3. (OperationExecutor — canlı adım durumları (FR-1/FR-2)) **"başarısız adım failed + detail yazar"**
+4. (OperationExecutor — canlı adım durumları (FR-1/FR-2)) **"updateStep hatası koşuyu düşürmez (best-effort)"**
+5. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5)) **"cancel: terminal cancelled; kalan adım çalışmaz, rollback yok"**
+6. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5)) **"cancel: aktif olmayan koşu false döner"**
+7. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5)) **"manual adım await_manual'da bekler; confirm ile ilerler"**
+8. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5)) **"manual adımda cancel → adım cancelled, koşu cancelled"**
+9. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10)) **"hook yokken davranış birebir (yürütür)"**
+10. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10)) **"hook izin verirse yürütür"**
+11. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10)) **"hook reddederse rejected + reason; begin/kanal ÇALIŞMAZ"**
+12. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10)) **"hook throw ederse precondition_error"**
+13. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10)) **"hook adı ve params'ı alır"**
+14. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"kayıt yok → rejected; begin/kanal ÇALIŞMAZ"**
+15. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"deviceTypes çözümleme + divideTotal: 200 kW → 2 PCS × 100 kW"**
+16. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"adım params'ı yoksa run-level params komut şablonuna akar ({{powerKw}})"**
+17. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"grup kısıtı (deviceIds) seçici çözümünü KESER"**
+18. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"çözüm boş → adım başarısız → failed (kademeli bozulma)"**
+19. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"sequential + onFailure stop: ilk hata kalan adımları ATLAR"**
+20. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"onFailure continue: hata sonrası devam; sonuç failed"**
+21. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"rollback: yalnızca BAŞARILI adımların kompanzasyonu, ters sıra"**
+22. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme) **"rollback best-effort: kompanzasyon hatası diğerlerini durdurmaz"**
+23. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"begin FAIL-CLOSED: throw → rejected (run_persist_failed), kanal çalışmaz"**
+24. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"başarılı koşu: begin(running) → finish(completed) + audit zinciri"**
+25. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"finish best-effort: throw → sonuç yine döner + operation_state_update_failed"**
+26. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"timer: başarılı adımda stop planlanır (best-effort + timer_scheduled)"**
+27. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"timer: ana komut BAŞARISIZSA planlama YAPILMAZ"**
+28. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer) **"timer schedule hatası → timer_schedule_failed; akış durmaz"**
+29. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme) **"manevra adımı + ham zincir adımı sırayla çalışır"**
+30. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme) **"uzak adım (system) B1'de kanal YOK → fail (kademeli bozulma)"**
+31. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme) **"operasyon onFailure rollback: üst rollback listesi çalışır"**
+32. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"remoteChannel VARSA uzak adım kanala delege edilir (param aktarımıyla)"**
+33. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"uzak adıma timer iletilir (options.timer → 4. argüman)"**
+34. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"uzak adım fail → operasyon failed (kademeli)"**
+35. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"UC-13: remoteSystem verilince uzak adım o konteynere yönlenir (config system override)"**
+36. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"UC-13: remoteSystem koşu kaydına (steps.remoteSystem) yazılır — istasyon ayrımı"**
+37. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"UC-13: uzak adım yanıt vermezse remote_timeout ile failed (run kilitlenmez)"**
+38. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C)) **"uzak rollback adımı: yalnızca BAŞARILI adımlar kompanse edilir (ok → rollback_step_ok)"**
+39. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C) > OperationExecutor — UI zamanlı çalıştırma (§10)) **"options.timer TÜM yerel ana adımlara uygulanır; rollback adımlarına UYGULANMAZ"**
+40. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C) > OperationExecutor — UI zamanlı çalıştırma (§10)) **"kayıt adımının kendi timer'ı options.timer'ı EZER"**
+41. (OperationExecutor — canlı adım durumları (FR-1/FR-2) > OperationExecutor — cancel / await_manual (FR-4/FR-5) > OperationExecutor — preconditions hook (K10) > OperationExecutor — manevra yürütme > OperationExecutor — kalıcılık + timer > OperationExecutor — operasyon yürütme > OperationExecutor — uzak adım kanalı (Faz C) > OperationExecutor — UI zamanlı çalıştırma (§10) > OperationExecutor — eşzamanlı aynı isimli koşu reddi) **"aktif koşu sürerken aynı isimde ikinci execute 'already_running' döner; bitince kabul edilir"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -585,7 +793,7 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `packages/platform/messaging/src/platform-message-queue.test.ts` (24 test)
+### `packages/platform/messaging/src/platform-message-queue.test.ts` (30 test)
 
 1. (PlatformMessageQueue retry haritası (T0.12)) **"harita politika değerlerini taşır"**
 2. (PlatformMessageQueue retry haritası (T0.12)) **"READ_DEVICE kuyruğu attempts:1 ile açılır (poll = doğal retry)"**
@@ -611,6 +819,12 @@
 22. (PlatformMessageQueue retry haritası (T0.12) > PlatformMessageQueue config enjeksiyonu > PlatformMessageQueue yüzeyi (IMessageQueue)) **"health: ping true + kuyruk yok → true"**
 23. (PlatformMessageQueue retry haritası (T0.12) > PlatformMessageQueue config enjeksiyonu > PlatformMessageQueue yüzeyi (IMessageQueue)) **"health: getJobCounts hatası → false"**
 24. (PlatformMessageQueue retry haritası (T0.12) > PlatformMessageQueue config enjeksiyonu > PlatformMessageQueue yüzeyi (IMessageQueue)) **"close: tüm worker/queueEvents/queue close'ları çağrılır"**
+25. (PlatformMessageQueue retry haritası (T0.12) > PlatformMessageQueue config enjeksiyonu > PlatformMessageQueue yüzeyi (IMessageQueue) > PlatformMessageQueue backpressure (KUYRUK-GUVENILIRLIK)) **"AK-1.1 — WRITE_TELEMETRY bekleyen ≥ limit → eklenmez + backpressure olayı"**
+26. (PlatformMessageQueue retry haritası (T0.12) > PlatformMessageQueue config enjeksiyonu > PlatformMessageQueue yüzeyi (IMessageQueue) > PlatformMessageQueue backpressure (KUYRUK-GUVENILIRLIK)) **"AK-1.2 — kontrol tipleri (COMMAND_DEVICE) limit dışı: yine eklenir"**
+27. (PlatformMessageQueue retry haritası (T0.12) > PlatformMessageQueue config enjeksiyonu > PlatformMessageQueue yüzeyi (IMessageQueue) > PlatformMessageQueue backpressure (KUYRUK-GUVENILIRLIK)) **"AK-1.3 — Redis OOM hatası yutulur ve oom olayı bildirilir"**
+28. (PlatformMessageQueue retry haritası (T0.12) > PlatformMessageQueue config enjeksiyonu > PlatformMessageQueue yüzeyi (IMessageQueue) > PlatformMessageQueue backpressure (KUYRUK-GUVENILIRLIK)) **"AK-1.4 — aynı tip+olay için cooldown: 30 sn içinde tek olay"**
+29. (PlatformMessageQueue retry haritası (T0.12) > PlatformMessageQueue config enjeksiyonu > PlatformMessageQueue yüzeyi (IMessageQueue) > PlatformMessageQueue backpressure (KUYRUK-GUVENILIRLIK)) **"AK-1.5 — pendingLimits override (env karşılığı): limit 10"**
+30. (PlatformMessageQueue retry haritası (T0.12) > PlatformMessageQueue config enjeksiyonu > PlatformMessageQueue yüzeyi (IMessageQueue) > PlatformMessageQueue backpressure (KUYRUK-GUVENILIRLIK)) **"jobCounts okunamazsa kademeli: iş yine eklenir"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -1102,7 +1316,7 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `packages/simulators/src/dc-output/dc-output.test.ts` (10 test)
+### `packages/simulators/src/dc-output/dc-output.test.ts` (11 test)
 
 1. (DcOutputSimulator > initial state) **"has default voltage and discrete inputs"**
 2. (DcOutputSimulator > initial state > on/off via coils) **"handles coil toggling"**
@@ -1114,6 +1328,7 @@
 8. (DcOutputSimulator > initial state > on/off via coils > voltage and current drift > overvoltage fault > energy counter > temperature) **"drifts toward target when on"**
 9. (DcOutputSimulator > initial state > on/off via coils > voltage and current drift > overvoltage fault > energy counter > temperature > setpoints via holding registers) **"reads back written setpoints"**
 10. (DcOutputSimulator > initial state > on/off via coils > voltage and current drift > overvoltage fault > energy counter > temperature > setpoints via holding registers) **"can change setpoints at runtime"**
+11. (DcOutputSimulator > initial state > on/off via coils > voltage and current drift > overvoltage fault > energy counter > temperature > setpoints via holding registers) **"calibration request virtual register reads back"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -1128,13 +1343,35 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `packages/simulators/src/fss/fss-panel-link.test.ts` (6 test)
+
+1. (H₂ gaz rampası (FssSimulator#injectGasAlarm)) **"AK-4.3: enjeksiyon LEL'i anında sıçratmaz; alarm ve havalandırma henüz yok"**
+2. (H₂ gaz rampası (FssSimulator#injectGasAlarm)) **"AK-4.3: zaman ilerledikçe LEL monoton artar; ≥ 10 %LEL'de alarm ve havalandırma açılır"**
+3. (H₂ gaz rampası (FssSimulator#injectGasAlarm)) **"AK-4.3: LEL ~22 %LEL'de sabitlenir (21–23, son dakikada değişim ≤ 0,2)"**
+4. (H₂ gaz rampası (FssSimulator#injectGasAlarm)) **"AK-4.3 (kontrol): enjeksiyon kaldırılınca LEL 0'a döner, fan ve havalandırma kapanır"**
+5. (H₂ gaz rampası (FssSimulator#injectGasAlarm) > CP-IO FSS kuru kontakları (ControlPanelIoSimulator#setFssState)) **"AK-4.2: setFssState({ fire, firstStage }) → DI6 (Fire) ve DI7 (First stage) = 1"**
+6. (H₂ gaz rampası (FssSimulator#injectGasAlarm) > CP-IO FSS kuru kontakları (ControlPanelIoSimulator#setFssState)) **"AK-4.2 (kontrol): mevcut alanlar — fault/discharged/secondStage → DI3/DI4/DI5; System OK = !fault && !discharged"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/simulators/src/fss/fss-sequence.test.ts` (6 test)
+
+1. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1: iki bölge alarmı → 1. aşama + 2. aşama; geri sayım 30 s'den başlar"**
+2. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1: 29 sim-saniyede henüz boşalma yok, geri sayım azalır"**
+3. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1: 30 sim-saniye geçince Discharged = 1 (boşalma), System OK düşer"**
+4. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1 (kenar): tek bölge alarmı → 1. aşama = 1, geri sayım başlar, 2. aşama = 0; süre dolunca yine boşalır"**
+5. (FssSimulator sekansı (karakterizasyon)) **"AK-4.1 (kenar): manuel modda otomatik boşalma YOK (geri sayım durur)"**
+6. (FssSimulator sekansı (karakterizasyon)) **"AK-4.4: panel reset → bölgeler normal, boşalma temizlenir, System OK = 1, diğer kuru kontaklar 0"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `packages/simulators/src/fss/fss-simulator.test.ts` (8 test)
 
 1. (FssSimulator (UC-10)) **"AK-10.1: başlangıç sağlıklı panel"**
 2. (FssSimulator (UC-10)) **"AK-10.1: 1 zone → first stage + countdown; 2 zone → second stage"**
 3. (FssSimulator (UC-10)) **"AK-10.1: countdown dolar → released (EEE)"**
 4. (FssSimulator (UC-10)) **"manual mode → otomatik release YOK"**
-5. (FssSimulator (UC-10)) **"gaz alarmı → tahliye + havalandırma açılır"**
+5. (FssSimulator (UC-10)) **"gaz alarmı → rampa sonunda tahliye + havalandırma açılır"**
 6. (FssSimulator (UC-10)) **"reset → sağlıklıya döner; bilinmeyen adres 0/false"**
 7. (FssSimulator (UC-10)) **"zone state'i fire/normal arasında geçer"**
 8. (FssSimulator (UC-10)) **"disablement register'ları ayarlanır"**
@@ -1245,6 +1482,42 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `packages/simulators/src/physical/conformance/calibration.test.ts` (13 test)
+
+1. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1: sağlıklı DC barada IMD 8192 direnci 2,6–3,5 MΩ içindedir (10 dk, 10 sn örnekleme)"**
+2. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1 (kontrol): normal bantta gürültü vardır (sabit değer değil)"**
+3. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1 (kontrol): arıza enjeksiyonunda direnç 150 kΩ altına düşer ve alarm basılır"**
+4. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1 (kontrol): uyarı/alarm eşikleri değişmez — 200 kΩ yalnız ön uyarı (225 kΩ / 150 kΩ)"**
+5. (AK-5.1 · IMD normal bandı (fiziksel yol)) **"AK-5.1 (kontrol, K3): kolaylık yolu (bağımsız ImdSimulator) ~1 MΩ ± 50 kΩ davranışını korur"**
+6. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid)) **"AK-5.2: 1 sim-saatte ortalama 50 ± 0,02 Hz (her tohum için)"**
+7. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid)) **"AK-5.2: standart sapma 20–40 mHz (5 tohumun ortalaması — tek saatlik tahmin gürültüsünü bastırır)"**
+8. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid)) **"AK-5.2 (kontrol): override.hz önceliklidir — yürüyüş override değeri etrafında koşar"**
+9. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3 (kontrol, mevcut davranış): sim.hvac.coolingKw = 10,2 verilince her HVAC bu kapasiteyle kurulur"**
+10. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3 (kontrol): hvac alanı yoksa mevcut varsayılan 9 kW / 2 kW geçerli"**
+11. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3: sim.thermal.envelopeKwPerK = 0,46 → konteyner zarf UA'sı 460 W/K, 8 zona paylaştırılır"**
+12. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3: sim.thermal.solarKw = 1,84 → konteyner öğle güneş kazancı 1840 W (zonlara paylaştırılır)"**
+13. (AK-5.1 · IMD normal bandı (fiziksel yol) > AK-5.2 · şebeke frekansı (Grid) > AK-5.3 · site JSON `sim` kalibrasyon alanları) **"AK-5.3 (kontrol): thermal alanı yoksa zon UA = 28 W/K ve weather.solarW site varsayılanı (1500) kalır"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/simulators/src/physical/conformance/charge-chain.test.ts` (13 test)
+
+1. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T1): S06 = −1725 → A26 = 2, A40 → −1725 ± 20 kW (rampa sonrası)"**
+2. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T1): SOC 50 %, 20 dk şarj → SOC artışı 85–100 %/h"**
+3. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T2): DC değerleri — 30061 ≈ P_DC/V (1150–1350 A), raf başına 140–170 A, 30059 OCV'nin 25–50 V üstünde"**
+4. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T3): şarj kesilince A40 → 0, 30061 → 0, 30059 ~2 dk içinde OCV'ye ± 5 V yaklaşır (RC gevşemesi)"**
+5. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T4): deşarj S06 = +1725 → A26 = 3, 30059 OCV'nin altında"**
+6. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T4): SOC 50 %, 20 dk deşarj → SOC azalış hızı 85–100 %/h"**
+7. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T5): farklı R0'lı raflarda akımlar ±%10 içinde dağılır"**
+8. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T5): raf SOC farkı zamanla açılır"**
+9. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T5): raf SOC farkı artışı < 2 puan/saat"**
+10. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T6): SOC 92 → 100 şarjda 30063 üst bölgede düşer; A23/A40 limiti izler; güç ani kesilmez"**
+11. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T7): Standby'da yazılan S06 uygulanmaz (A40 = 0), olay günlüğünde 'Start gerekir'"**
+12. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T8): 1 saat tam güç → IGBT maks. 45–65 °C"**
+13. (UC-6 · şarj/deşarj zinciri (T1–T8)) **"AK-6.1 (T8): 1 saat tam güç → A85 + A86 ≈ 1725 kWh ± %5"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `packages/simulators/src/physical/conformance/ems-read-path.test.ts` (4 test)
 
 1. **"${t}: config'teki tüm telemetri hatasız okunur"**
@@ -1264,6 +1537,53 @@
 6. (eşdeğerlik harness'i — sözleşme) **"boş sekans: satır yok, fark 0, rapor yalnız başlık"**
 7. (eşdeğerlik harness'i — sözleşme) **"sekans verisi sabittir (eşdeğerlik sözleşmesi — snapshot)"**
 8. (eşdeğerlik harness'i — sözleşme > BSC sekansı (AK-1.1 — iki yüzün kayıtları üretilir)) **"sekans iki tarafta da koşar, satırlar üretilir"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/simulators/src/physical/conformance/protection-chain.test.ts` (7 test)
+
+1. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.2 (T9): CB açılınca pipe dc.energized = false, 30061 → 0, PCS arıza/Standby"**
+2. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.2 (T12): HVAC 0x0202 = 2 (kapat) + tam güç 30 dk → zon ve raf sıcaklığı sürekli yükselir, 0x1000 = 1"**
+3. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.2 (T12): kapatılan HVAC'ta kompresör yeniden açılmada ≥ 180 s kilitten sonra devreye girer"**
+4. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.2 (T13): 40000 yazılmazsa 10 s'de 30043 b0 alarmı, 20 s'de limitler 0 ve kontaktörler açık"**
+5. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"FR-6.1 (T10): 1 saat 1CP şarj/deşarj, HVAC'lar açık (soğutma seti 23 °C) → raf maks. ≤ 30 °C, kompresör devrede, zon 21–26 °C"**
+6. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"FR-6.1 (T11): 1CP çevrim, HVAC kapalı, 25 °C → raf içi sapma ort. 3–4,5 °C / tepe ≤ 6,5 °C, ort. raf sıcaklığı 28–33 °C"**
+7. (UC-6 · koruma zinciri (T9, T12, T13, T17)) **"AK-6.3 (T17): iki dallı sitede H04 açılınca yalnız o dalın PCS'leri grid.present = false"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/simulators/src/physical/conformance/saha-katmani-calibration.test.ts` (30 test)
+
+1. (Grid frekans yürüyüşü (formül)) **"AK-5.2: f += (50 − f)·min(1, dt/90) — dt/90 oranında ortalamaya döner, dt ≥ 90'da tam döner"**
+2. (Grid frekans yürüyüşü (formül)) **"AK-5.2: gürültü terimi N·0,012·√dt (N = +0,5): dt = 1 → +6 mHz, dt = 4 → +12 mHz"**
+3. (Grid frekans yürüyüşü (formül)) **"AK-5.2: override.hz merkezi değiştirir (yürüyüş override'a doğru çeker); gerilim override'ı frekanstan bağımsızdır"**
+4. (Grid frekans yürüyüşü (formül)) **"AK-5.2: dt = 0 → frekans değişmez"**
+5. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm)) **"AK-5.1: bantlı IMD tick öncesi bant ortasında (3,05 MΩ); bantsız IMD tam 1 MΩ"**
+6. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm)) **"AK-5.1: yürüyüş yavaştır (1 s adımda ≤ 16 kΩ) ve her zaman banttadır; gürültü vardır"**
+7. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm)) **"AK-5.1: dar bant kırpar (min = max → sabit)"**
+8. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm)) **"AK-5.1: ortalamaya dönüş — büyük dt'de bant ortasına yakın (gürültü ≤ 12 kΩ·√dt, kırpılı)"**
+9. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm)) **"AK-5.1: arıza kalkınca (setFault(false)) direnç bant ortasına döner ve ön uyarı/alarm temizlenir"**
+10. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm)) **"AK-5.1: bantlıyken ön uyarı enjeksiyonu (200 kΩ) tick'te korunur; alarm yok"**
+11. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama)) **"AK-4.3: rampa 0,25 %LEL/s — 4 s'de 1,0 %LEL, 40 s'de tam 10 %LEL (alarm eşiği) ve havalandırma açılır"**
+12. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama)) **"AK-4.3: 22 %LEL'de sabitlenir (220) — büyük dt tek adımda da aşmaz"**
+13. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama)) **"AK-4.3: dedektörler bağımsızdır; biri kapanınca diğeri alarmdaysa fan/havalandırma açık kalır"**
+14. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama)) **"AK-4.3: geçersiz dedektör indeksi no-op (hata yok)"**
+15. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama)) **"AK-4.3: alarm yükselen kenarında fan açılır; sonradan elle kapatılan fan her tick'te yeniden açılmaz"**
+16. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama)) **"AK-4.4: panel reset gaz enjeksiyonunu da sıfırlar (LEL 0'da kalır)"**
+17. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama)) **"AK-4.3: varsayılan alarm eşiği 10 %LEL (h2AlarmLEL verilmeden)"**
+18. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme)) **"AK-4.2: yalnız verilen alan değişir; fire/firstStage verilmezse korunur"**
+19. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı) **"AK-5.3: envelopeKwPerK ≤ 0 / sonsuz / NaN → açılış hatası; geçerli değer kabul"**
+20. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı) **"AK-5.3: solarKw < 0 / sonsuz → açılış hatası; 0 geçerli"**
+21. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı) **"AK-5.3: solarKw = 0 → güneş kazancı 0 (alan verildi, varsayılan 1500 uygulanmaz)"**
+22. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı) **"AK-5.3: iki konteynerde zarf UA her konteynerde ayrı paylaştırılır (Σ UA = 460 W/K / konteyner)"**
+23. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı) **"AK-5.3: HVAC'sız konteynerde tek zon tüm zarf UA'sını (460 W/K) alır; güneş kazancı tek zona yüklenir (1840 W)"**
+24. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı) **"AK-3.2: istasyon AUX cihazı — deviceId/ad/tip/saha kapsamı, port fieldPortBase+261 ve benzersiz; ikinci istasyon +262"**
+25. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı) **"AK-3.2: istasyon adı verilirse AUX cihaz adı istasyon adından türer"**
+26. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı > Plant AUX yük sabitleri (GDESS AUX tablosu)) **"AK-1.1: tüm raflar online → raf fanı = 16 × 0,0625 = 1,0 kW; kontrol 1,52; DC CB 0,132; HVAC beslemede ≥ 0"**
+27. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı > Plant AUX yük sabitleri (GDESS AUX tablosu)) **"AK-1.1: tüm raflar offline → raf fanı = 16 × 0,0625 × 0,05 = 0,05 kW"**
+28. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı > Plant AUX yük sabitleri (GDESS AUX tablosu)) **"AK-1.3 (kenar): fidersiz konteyner (feeders boş) her zaman AUX enerjili; sinyal true"**
+29. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı > Plant AUX yük sabitleri (GDESS AUX tablosu) > Mutasyon turu — FSS yeniden enjeksiyon, IMD bantsız gürültü) **"AK-4.3: alarm sürerken aynı dedektöre tekrar enjeksiyon LEL'i ve fan durumunu sıfırlamaz"**
+30. (Grid frekans yürüyüşü (formül) > IMD bant davranışı (healthyBandOhm) > FSS H₂ rampası (hız / sabitlenme / sıfırlama) > CP-IO setFssState fire/firstStage (kısmi güncelleme) > site JSON — kalibrasyon doğrulaması ve istasyon AUX cihazı > Plant AUX yük sabitleri (GDESS AUX tablosu) > Mutasyon turu — FSS yeniden enjeksiyon, IMD bantsız gürültü) **"AK-5.1 (K3): bantsız IMD gürültüsü ± 50 kΩ'u doldurur (hızlı, tick başına bağımsız)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -1297,6 +1617,26 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `packages/simulators/src/physical/site/aux-load-port.test.ts` (15 test)
+
+1. (AuxLoadPort (birim)) **"AK-1.1: AUX toplamı bileşen toplamına ± %5 eşittir"**
+2. (AuxLoadPort (birim)) **"AK-1.2: PM5340'a yazılan ölçümler formülle tutarlı (P = toplam, Q = 0,32·P, V = 400 − 0,02·P, I = S/(√3·V))"**
+3. (AuxLoadPort (birim)) **"AK-1.2: sinyal yoksa PM5340'a dokunulmaz (mock davranışı korunur)"**
+4. (AuxLoadPort (birim)) **"AK-1.3: AUX enerjisizken PM5340 ölçümleri 0'a çekilir"**
+5. (AuxLoadPort (birim)) **"AK-1.4: aydınlatma (0,15 kW) toplamı tam 0,15 kW artırır"**
+6. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements)) **"AK-1.2: enjekte ölçümler kayıtlara aynen yansır (3059/3067/3075/3083/3009/3025/3035/3109)"**
+7. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements)) **"AK-1.2: enjekte ölçümler tick ile ezilmez ve ihracat enerjisi (2699) entegre edilir"**
+8. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements)) **"AK-1.2: enjeksiyon yapılmamış cihaz mock davranışında kalır (sinyal yok → mevcut değer)"**
+9. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.1: 8 HVAC soğutmada + PCS tam güçte AUX toplamı bileşen toplamına ± %5 eşittir"**
+10. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.2: aux sinyalleri yayındayken PM5340 3059 AUX toplamına ± %5 eşittir"**
+11. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.2 (kenar): PM5340 tanımsız konteynerde port atlanır — hata yok, AUX toplamı yine yayınlanır"**
+12. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.3: AUX enerjisiz → aux.C1.energized = false, PM5340 3059/3067/3075/3009/3025/3035 = 0"**
+13. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.3: AUX enerjisiz → tüm HVAC'lar 0x1000 = 3 (Fault); HVAC yükü 0, kontrol yükü sürer"**
+14. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.4: CP-IO DI0 (batarya kapısı) açıkken aydınlatma 0,15 kW eklenir, kapalıyken 0"**
+15. (AuxLoadPort (birim) > PM5340 ölçüm enjeksiyon yüzü (EnergyAnalyzerSimulator#setMeasurements) > Plant → AuxLoadPort → PM5340 (entegrasyon)) **"AK-1.1 (kenar): online raf yokken raf fanı yükü × 0,05 (boşta online raflara göre)"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `packages/simulators/src/physical/site/aux-ports.test.ts` (5 test)
 
 1. (DcMeterPort) **"yayınlanan DC sinyallerini ölçüm olarak yazar"**
@@ -1307,11 +1647,33 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `packages/simulators/src/physical/site/demo-v2.test.ts` (3 test)
+### `packages/simulators/src/physical/site/fss-panel-port.test.ts` (7 test)
 
-1. (demo-v2.site.json — v2 cihaz kümesi ve port şeması) **"AK-3.1: iki konteyner × 20 cihaz + 4 PCS + 2 OG istasyonu üretir"**
-2. (demo-v2.site.json — v2 cihaz kümesi ve port şeması) **"AK-3.1: portlar Sim-Lab şemasıyla birebir (2000x/2010x/3000x/3020x)"**
-3. (demo-v2.site.json — v2 cihaz kümesi ve port şeması) **"AK-3.1: PCS ↔ BSC eşleşmesi ve fider üyeliği doğru"**
+1. (FssPanelPort (birim)) **"AK-4.2: iki bölge alarmı sinyali → DI7 (First stage) = 1, DI5 (2nd stage) = 1, DI6 (Fire) = 1; DI4 = 0, DI2 = 1"**
+2. (FssPanelPort (birim)) **"AK-4.2: boşalma sinyali → DI4 (Discharged) = 1 ve DI2 (System OK) = 0"**
+3. (FssPanelPort (birim)) **"AK-4.4: sinyaller sağlıklıya dönünce DI2 = 1, diğer kuru kontaklar 0 (önceki yangın durumu silinir)"**
+4. (FssPanelPort (birim)) **"AK-4.2 (kontrol): sinyal yoksa CP-IO'ya dokunulmaz (sağlıklı başlangıç korunur)"**
+5. (FssPanelPort (birim) > Plant: FSS → FssPanelPort → CP-IO DI2–DI7 (entegrasyon)) **"AK-4.2: iki bölge alarmı → CP-IO DI7 = 1 ve DI5 = 1; 30 s sonra DI4 = 1"**
+6. (FssPanelPort (birim) > Plant: FSS → FssPanelPort → CP-IO DI2–DI7 (entegrasyon)) **"AK-4.2 (kenar): tek bölge alarmı → DI7 (First stage) = 1, DI6 (Fire) = 1, DI5 (2nd stage) = 0"**
+7. (FssPanelPort (birim) > Plant: FSS → FssPanelPort → CP-IO DI2–DI7 (entegrasyon)) **"AK-4.4: yangın sekansı sürerken panel reset → bölgeler normal, DI2 = 1, diğer DI'ler 0"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/simulators/src/physical/site/pe-bci.test.ts` (13 test)
+
+1. (UC-4 saha üretimi (pcs.type = pe-bci)) **"konteyner başına tek PCS; BSC'ler DC girişlerine (bara 1, 2) bağlı; konnektör yok"**
+2. (UC-4 saha üretimi (pcs.type = pe-bci)) **"pe-bci'de perContainer 2 reddedilir; bilinmeyen tür reddedilir; varsayılan wattox korunur"**
+3. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop)) **"76 = 1 → BSC Start + Close (BCI yazar), Inverter Start Delay sonra 3003 = 12 ON"**
+4. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop)) **"şarj +%10 → 3159 ≈ −439 kW; iki bara da şarj olur (akım < 0); deşarj −%10 → +"**
+5. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop)) **"Multi P (101 = 1): bara 1 şarj, bara 2 boşta"**
+6. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop)) **"FL-PMS-02 Stop: 77 = 0 → akım 30 s içinde ±0.5 A × online raf altına iner"**
+7. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop)) **"76 = 0: invertör Off, Battery Stop Delay sonra BSC kontaktörleri açılır"**
+8. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop)) **"SCADA zaman aşımı (137): istek gelmezse 73 = 1 ve güç 0"**
+9. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop) > UC-2 acil durdurma ve Recovery (FL-PMS-07)) **"2501 = 1 → F56, BSC Emergency; 2501 = 0 + 170 + 421/521 → yeniden başlatılabilir"**
+10. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop) > UC-2 acil durdurma ve Recovery (FL-PMS-07)) **"şebeke yok (H04 açık) iken ON → F31 anti-islanding"**
+11. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop) > UC-2 acil durdurma ve Recovery (FL-PMS-07) > UC-5 FL-PMS-06 kalibrasyon — 0.05 CP şarj) **"77 = +4.1 % ≈ 178 kW konteyner şarjı (iki bara toplamı)"**
+12. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop) > UC-2 acil durdurma ve Recovery (FL-PMS-07) > UC-5 FL-PMS-06 kalibrasyon — 0.05 CP şarj > UC-3 BCI Modbus yüzü) **"BESS kopyaları (8037 / 9037 blokları) BSC'yi yansıtır; 86 istasyon SoC"**
+13. (UC-4 saha üretimi (pcs.type = pe-bci) > UC-2 BCI başlatma / durdurma (FL-PMS-03 hazırlık, FL-PMS-02 Stop) > UC-2 acil durdurma ve Recovery (FL-PMS-07) > UC-5 FL-PMS-06 kalibrasyon — 0.05 CP şarj > UC-3 BCI Modbus yüzü) **"salt-okunur 3003'e yazım gercek profilde 0x02"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -1342,6 +1704,88 @@
 23. (Saha üretimi (site spec → cihazlar) > Seçici > BSC Rev AF + SW Manual RevAH > PCS ⇄ BSC enerji dengesi > MC90 klima > Register üstyazımı / toplu / seri > Dal / konteyner sinyalleri (pipe — SPEC SIMULATOR-PIPE UC-3) > Solver seçimi (pipe — SPEC SIMULATOR-PIPE UC-4)) **"AK-4.1: bilinmeyen solver tipi açılışta fail-fast eder"**
 24. (Saha üretimi (site spec → cihazlar) > Seçici > BSC Rev AF + SW Manual RevAH > PCS ⇄ BSC enerji dengesi > MC90 klima > Register üstyazımı / toplu / seri > Dal / konteyner sinyalleri (pipe — SPEC SIMULATOR-PIPE UC-3) > Solver seçimi (pipe — SPEC SIMULATOR-PIPE UC-4)) **"AK-4.1: varsayılan grid-chain kayıtlı; dal sinyalini istasyon kimliğiyle yayınlar"**
 25. (Saha üretimi (site spec → cihazlar) > Seçici > BSC Rev AF + SW Manual RevAH > PCS ⇄ BSC enerji dengesi > MC90 klima > Register üstyazımı / toplu / seri > Dal / konteyner sinyalleri (pipe — SPEC SIMULATOR-PIPE UC-3) > Solver seçimi (pipe — SPEC SIMULATOR-PIPE UC-4)) **"AK-4.2: solver uçları — dc bara gerilimi ve zon sıcaklığı pipe'a yayınlanır"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/simulators/src/physical/site/saha-katmani-ports.test.ts` (44 test)
+
+1. (AuxLoadPort (sınır davranışları)) **"AK-1.1: yalnız kısmi bileşen sinyali varsa yalnız mevcutlar toplanır (eksik bileşen 0)"**
+2. (AuxLoadPort (sınır davranışları)) **"AK-1.1: sıfır yük (tüm bileşenler 0) sinyal VARDIR → toplam 0, PM5340'a PF 0 ve I 0 yazılır"**
+3. (AuxLoadPort (sınır davranışları)) **"AK-1.2: frekans grid.hz sinyalinden gelir; sinyal yoksa 50 Hz"**
+4. (AuxLoadPort (sınır davranışları)) **"AK-1.2: gerilim gürültüsü ±1 V'u aşmaz ve çağrılar arasında değişir; V = 400 − 0,02·P ± 1"**
+5. (AuxLoadPort (sınır davranışları)) **"AK-1.2: PF = P/S, S = √(P²+Q²), I = S·1000/(√3·V) tam formül (P = 10 kW)"**
+6. (AuxLoadPort (sınır davranışları)) **"AK-1.3: enerjisiz iken enerji sinyali dışında bileşen sinyali olmasa bile PM5340 sıfırlanır; enerjili + bileşen yok → dokunulmaz"**
+7. (AuxLoadPort (sınır davranışları)) **"hata: sayı olmayan/sonlu olmayan bileşen sinyali beklenmeyen → DomainError"**
+8. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı)) **"AK-1.3: enerjisiz → iç fan arızası enjekte edilir; sahibi olmayan başka port örneği geri almaz"**
+9. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı)) **"AK-1.3: aynı port örneği koyduğu arızayı enerji dönünce kaldırır; senaryo enjeksiyonu (önceden açık) ezilmez"**
+10. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı)) **"AK-1.3: enerji sinyali yoksa HVAC'a dokunulmaz"**
+11. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları)) **"AK-2.1: deşarj (Σ ≥ 0) → ×0,985; Q'ya PCS reaktifi eklenir; fider akımı Q_f içerir; frekans sinyali yansır"**
+12. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları)) **"AK-2.1: frekans sinyali yoksa 50 Hz; P=Q=0 senaryosunda PF = 1"**
+13. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları)) **"AK-2.1: Q'daki enerjili grup oranı — tek fider enerjisiz → 0,06·0,5 terimi"**
+14. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları)) **"AK-2.1: fider enerji sinyali TANIMSIZ → varsayılan enerjili"**
+15. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları)) **"AK-2.2: giriş açıkken enerji sayaçları birikmiş değerini korur ve artmaz"**
+16. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları)) **"AK-2.2: tick geriye giderse (dt < 0) sayaç azalmaz"**
+17. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları)) **"hata: bozuk PCS güç sinyali → DomainError"**
+18. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları)) **"AK-2.3: yalnız AUX sinyali (PCS yok) bile ölçüm yazılmasını sağlar; sinyal yoksa yazılmaz"**
+19. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları)) **"AK-2.3: fider hücresi tanımsız (H04/H05 dışı) ölçüm alanına karışmaz"**
+20. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları)) **"AK-3.1: frekans sinyali yansır; yalnız giriş sinyali varsa P = 2,4 kW"**
+21. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları)) **"AK-3.1: yalnız konteyner AUX sinyali (giriş sinyali yok) → giriş kapalı sayılmaz"**
+22. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları)) **"AK-3.3: giriş açıkken PF ve frekans dahil tüm ölçümler 0"**
+23. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal)) **"AK-4.2: yalnız fire sinyali varsa diğer kuru kontaklar sağlıklı (false) yazılır"**
+24. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal)) **"AK-4.2: her sinyal yalnız kendi DI'sını sürer (fault → DI3, discharged → DI4, secondStage → DI5, firstStage → DI7)"**
+25. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar) **"PM5340: sonlu olmayan değer DomainError; enjeksiyon hatalı çağrıda uygulanmaz"**
+26. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar) **"PM5340: clearMeasurements enjeksiyonu kaldırır; mock dalgalanma geri gelir"**
+27. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar) **"PM5340: aux_loss enjeksiyonu (FL-02) enjekte ölçümün gerilimine önceliklidir; nominal ile geri döner"**
+28. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar) **"PM5340: tick dt'si 5 s ile sınırlanır — enerji entegrasyonu (P = 3600 kW, dt = 60 → 5 s)"**
+29. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar) **"OG köşk: sonlu olmayan değer DomainError ve önceki ölçüm korunur; döndürülen set kopyadır"**
+30. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar) **"OG köşk: işaretli kodlama (negatif two's complement), taşma kırpma ve işaretsiz alt sınır"**
+31. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar) **"OG köşk: ölçüm noktası olmayan adres 0 döner; hiç yazılmadıysa tüm SIM-ONLY noktalar 0"**
+32. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları) **"port hatası tick'i durdurmaz; aynı hata olay günlüğüne bir kez yazılır"**
+33. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları) **"AK-2.2/AK-3.3: istasyon giriş sinyali yayınlanır (H01 kapalı → true, açık → false) ve grid.hz yayınlanır"**
+34. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları) **"AK-4.2: FSS/CP-IO fault enjeksiyonu aktifken FssPanelPort atlanır (fault modülü kuru kontakları kendisi yazar)"**
+35. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"DomainError alanları: sinyal/ölçüm hataları kod, kategori, retryable ve bağlam taşır"**
+36. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"gerilim gürültüsü: AuxLoadPort / StationAuxPort ±1 V aralığını doldurur (genlik 2 V civarı), aşmaz"**
+37. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"StationAuxPort: yalnız bazı konteynerlerin sinyali varsa (giriş sinyali yok) yine yazar"**
+38. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"HvacSupplyPort: geri alındıktan sonra aynı port senaryo arızasını tekrar silmez (sahiplik düşer)"**
+39. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"StationMeterPort: kV = 34,58 + 0,003·P ± 0,02 (büyük P'de işaret ve katsayı doğrulanır)"**
+40. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"StationMeterPort: gürültü kV'yi ±0,02 aralığında gezdirir"**
+41. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"StationMeterPort: yalnız PCS sinyali (giriş/AUX yok) ve tek fiderde kısmi PCS sinyali yazılmayı sağlar"**
+42. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"StationMeterPort: fider tanımı yoksa grup oranı 0 (NaN yok), Q sonlu"**
+43. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"FssPanelPort: sinyal yokken CP-IO önceki durumunu korur (yazma yok)"**
+44. (AuxLoadPort (sınır davranışları) > HvacSupplyPort (K8 — modeli değiştirmeden besleme kaybı) > StationMeterPort (sınır davranışları) > StationAuxPort (sınır davranışları) > FssPanelPort (kısmi sinyal) > Ölçüm enjeksiyon yüzleri — hata ve sınırlar > Plant — saha katmanı entegrasyon sınırları > Mutasyon turu — hata ayrıntıları, gürültü genliği, kısmi sinyaller) **"SIM-ONLY harita metadatası: birim ve işaret bayrakları sabit"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/simulators/src/physical/site/station-aux-port.test.ts` (8 test)
+
+1. (StationAuxPort (birim)) **"AK-3.1: 9 konteyner AUX yükü → P = Σ AUX + 2,4 kW ± %2; Q = 0,32·P"**
+2. (StationAuxPort (birim)) **"AK-3.1 (kenar): konteyner AUX sinyali yoksa o konteyner 0 sayılır"**
+3. (StationAuxPort (birim)) **"AK-3.3: giriş hücresi açıkken P, Q, V, I = 0"**
+4. (StationAuxPort (birim)) **"AK-3.1 (kontrol): hiç sinyal yoksa analizöre dokunulmaz"**
+5. (StationAuxPort (birim) > Site JSON → istasyon AUX cihazı (expandSite)) **"AK-3.2: istasyon AUX açıkken cihaz listede SIM-ONLY etiketiyle yer alır"**
+6. (StationAuxPort (birim) > Site JSON → istasyon AUX cihazı (expandSite)) **"AK-3.2: istasyon AUX kapalı/verilmemişken cihaz yoktur ve mevcut site aynen kalır"**
+7. (StationAuxPort (birim) > Site JSON → istasyon AUX cihazı (expandSite) > Plant → StationAuxPort → istasyon AUX analizörü (entegrasyon)) **"AK-3.1: 9 konteyner AUX yükünde istasyon analizörü P = Σ AUX + 2,4 kW ± %2"**
+8. (StationAuxPort (birim) > Site JSON → istasyon AUX cihazı (expandSite) > Plant → StationAuxPort → istasyon AUX analizörü (entegrasyon)) **"AK-3.3: giriş H01 açıkken istasyon analizöründe P, Q, V, I = 0"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/simulators/src/physical/site/station-meter-port.test.ts` (15 test)
+
+1. (StationMeterPort (birim)) **"AK-2.1: 2 PCS × −1725 kW, AUX ≈ 30 kW → P_H03 = −3450/0,985/1000 − 0,030 MW ± %1"**
+2. (StationMeterPort (birim)) **"AK-2.1: Q, kV, I, PF ve H01 akımı SPEC formülleriyle tutarlı; fider = Σ fider PCS × 0,992"**
+3. (StationMeterPort (birim)) **"AK-2.1 (kenar): tüm PCS sıfır güç → P = −(ΣAUX + 2,4 kW), Q kablo şarjıyla hesaplanır, PF 0'a bölünmez"**
+4. (StationMeterPort (birim)) **"AK-2.2: P < 0 iken 1 sim-saatte ithalat sayacı artar, ihracat sayacı sabit kalır"**
+5. (StationMeterPort (birim)) **"AK-2.2: P > 0 (deşarj) iken ihracat sayacı artar, ithalat sayacı sabit kalır"**
+6. (StationMeterPort (birim)) **"AK-2.3: H04 açık (dal A enerjisiz) → H04 gücü/akımı 0, H05 etkilenmez"**
+7. (StationMeterPort (birim)) **"AK-2.3 (kenar): giriş H01 açık → tüm ölçümler 0 (kV dahil)"**
+8. (StationMeterPort (birim)) **"AK-2.1 (kontrol): hiç sinyal yoksa OG köşke dokunulmaz (bağımsız ünite)"**
+9. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4: yeni OG ölçüm noktalarının zorunlu kümesi tanımlı ve HEPSİ SIM-ONLY etiketli"**
+10. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4: SIM-ONLY adresler benzersizdir ve mevcut kesici/topraklama/kV/Hz register'larıyla çakışmaz"**
+11. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4 (kontrol): mevcut OG köşk register haritası değişmez (IR0–IR6 konum, IR7 kV×10, IR8 Hz×100)"**
+12. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4: setMeasurements → measurements() aynen döner ve SIM-ONLY register'lara kodlanır (ölçek hassasiyetinde)"**
+13. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator)) **"AK-2.4 (kontrol): ölçüm enjeksiyonu kesici/topraklama/kV/Hz register'larını değiştirmez"**
+14. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator) > Plant → StationMeterPort → DEMO-MV-1 (entegrasyon)) **"AK-2.1: 1 konteyner, 2 PCS × tam şarj → H03 P PCS toplamı, 0,985 kaybı ve AUX'tan hesaplanır (± %1)"**
+15. (StationMeterPort (birim) > OG köşk ölçüm yüzü ve SIM-ONLY register haritası (DemoMvStationSimulator) > Plant → StationMeterPort → DEMO-MV-1 (entegrasyon)) **"AK-2.3: iki dallı sitede H04 açılınca H04 gücü/akımı 0, H05 etkilenmez"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -1710,16 +2154,22 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `packages/ui/src/nova/DemoOperationsView.test.tsx` (8 test)
+### `packages/ui/src/nova/DemoOperationsView.test.tsx` (14 test)
 
 1. (parseRunSteps / runLabel (UC-5 — sequences veri modeli)) **"steps.definition.steps dizisini okur ve run durumundan adım durumu türetir"**
 2. (parseRunSteps / runLabel (UC-5 — sequences veri modeli)) **"legacy dizi şeklini de destekler"**
 3. (parseRunSteps / runLabel (UC-5 — sequences veri modeli)) **"run adını FL etiketine çevirir"**
 4. (parseRunSteps / runLabel (UC-5 — sequences veri modeli)) **"UC-13: 90 sn'den eski 'running' run bayat sayılır (zombie koruması)"**
 5. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5)) **"sekansı FL etiketi + DONE + adım satırıyla gösterir"**
-6. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5)) **"FL-02 formunda Control mode seg'i vardır (Active power / P-Q / PF)"**
+6. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5)) **"FL-02 formunda Direction + reactive güç kontrolleri vardır"**
 7. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5)) **"MV Station başlığı aktif istasyon adını gösterir (station değişiminde değişir)"**
 8. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5)) **"units mount'tan sonra gelirse varsayılan kapsam senkronlanır (Send etkin)"**
+9. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5) > FL-02 — fider seçimi + beklenen sonuç (Tur-1 ön yüz)) **"fider satırlarını hücre adıyla gösterir ve tüm fideri tek tıkla seçer"**
+10. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5) > FL-02 — fider seçimi + beklenen sonuç (Tur-1 ön yüz)) **"beklenen sonuç paneli ve dal tablosu çizilir"**
+11. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5) > FL-02 — fider seçimi + beklenen sonuç (Tur-1 ön yüz)) **"çalışan program varsa 'replace' uyarısı gösterir"**
+12. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5) > FL-02 — fider seçimi + beklenen sonuç (Tur-1 ön yüz) > parseRunSteps — adım açıklaması) **"config'teki description alanını adıma taşır"**
+13. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5) > FL-02 — fider seçimi + beklenen sonuç (Tur-1 ön yüz) > parseRunSteps — adım açıklaması > FL-02 — N istasyonlu görünüm) **"istasyon başlıkları ve fider satırları istasyon başına çizilir"**
+14. (parseRunSteps / runLabel (UC-5 — sequences veri modeli) > DemoOperationsView render (UC-5) > FL-02 — fider seçimi + beklenen sonuç (Tur-1 ön yüz) > parseRunSteps — adım açıklaması > FL-02 — N istasyonlu görünüm > FL-02 — kapsam seçimi kullanıcıya ait) **"Clear sonrası telemetri (units) güncellense de seçim geri dolmaz"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -1879,7 +2329,7 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `packages/ui/src/nova/demo-readiness.test.tsx` (8 test)
+### `packages/ui/src/nova/demo-readiness.test.tsx` (19 test)
 
 1. (demo-readiness (UC-7, FR-7.3, K7)) **"DEMO_REST_MINUTES 120 dk'dır (LGES: 2 saat dinlenme)"**
 2. (demo-readiness (UC-7, FR-7.3, K7)) **"lastFullRunFinishedAt en yeni tam şarj/deşarj bitişini seçer"**
@@ -1889,6 +2339,17 @@
 6. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7)) **"AK-2.3: kart 'REST TIME COMPLETE' + grup READY gösterir"**
 7. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7)) **"restPhasesForRuns tam şarj bitişinden rest fazı üretir"**
 8. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7)) **"AK-7.2: DemoSequence adımları durumlarıyla listeler"**
+9. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı) **"tüm eksenler uygun → READY, cal pending"**
+10. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı) **"topraklama kapalı → MV ekseni düşer ve ilk engel MV olur"**
+11. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı) **"BSC Normal değilse BSC ekseni düşer"**
+12. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı) **"bazı PCS arızalı → READY · REDUCED (ok + reduced)"**
+13. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı) **"sıcaklık bandı dışında → Temp ekseni düşer"**
+14. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı) **"dinlenme bitmemiş → Rest ekseni düşer, sıcaklık uygunsa ok=false"**
+15. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı) **"bakım durumu → muted"**
+16. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı > DemoReadyCard — plant kartı + 7 eksen noktaları) **"PLANT READY kartı + site kontrolleri + eksen noktaları çizilir"**
+17. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı > DemoReadyCard — plant kartı + 7 eksen noktaları > derivePlantChecks — saha kartı (referans plant-ready)) **"beş satırı canlı ölçümlerle döner"**
+18. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı > DemoReadyCard — plant kartı + 7 eksen noktaları > derivePlantChecks — saha kartı (referans plant-ready)) **"grid ve AUX dışındaysa satırlar işaretlenir"**
+19. (demo-readiness (UC-7, FR-7.3, K7) > DemoReadyCard / DemoSequence (UC-7) > deriveGroupChecks — 7 eksenli grup hazırlığı > DemoReadyCard — plant kartı + 7 eksen noktaları > derivePlantChecks — saha kartı (referans plant-ready)) **"kritik arıza varsa site status Not Ready"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -1948,6 +2409,27 @@
 12. (nova-mimic saf yardımcılar (T-14) > applyNovaLightVars > createNovaMimic (AK-3.1) > K-22: istasyon üniteleri iki sütuna sarmalanır > nova-mimic akış/motor/ES (UC-2, AK-2.1..2.3)) **"AK-2.1: deşarjda (poiMW>0) akış flow-discharge, şarjda (poiMW<0) flow-charge sınıfı taşır"**
 13. (nova-mimic saf yardımcılar (T-14) > applyNovaLightVars > createNovaMimic (AK-3.1) > K-22: istasyon üniteleri iki sütuna sarmalanır > nova-mimic akış/motor/ES (UC-2, AK-2.1..2.3)) **"AK-2.2: motorlu hücrede M işareti render edilir"**
 14. (nova-mimic saf yardımcılar (T-14) > applyNovaLightVars > createNovaMimic (AK-3.1) > K-22: istasyon üniteleri iki sütuna sarmalanır > nova-mimic akış/motor/ES (UC-2, AK-2.1..2.3)) **"AK-2.3: RMU toprak ayırıcısı kapalıyken görünür"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `packages/ui/src/nova/ops-estimate.test.ts` (16 test)
+
+1. (estimateProgram — beklenen sonuç (FL-02)) **"hedef SOC'ye kadar süre/enerji/SOC tahmini verir"**
+2. (estimateProgram — beklenen sonuç (FL-02)) **"hedef boşsa tam şarj/deşarj limitini kullanır"**
+3. (estimateProgram — beklenen sonuç (FL-02)) **"müsait olmayan üniteleri bölüşüme katmaz"**
+4. (estimateProgram — beklenen sonuç (FL-02)) **"güç 0 ise süre 0 (bölme yok)"**
+5. (estimateProgram — beklenen sonuç (FL-02)) **"SOC limitine dayanan ünite varsa limitHit işaretlenir"**
+6. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları) **"topoloji fiderlerini hücre + ünitelerle döner"**
+7. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText) **"saat/dakika biçimler"**
+8. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText > reactivePlan — Q/PF + TEİAŞ P–Q) **"Q = 0 ise yalnız aktif güç"**
+9. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText > reactivePlan — Q/PF + TEİAŞ P–Q) **"sabit Q toplamı PCS'lere eşit böler (kapasitif +)"**
+10. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText > reactivePlan — Q/PF + TEİAŞ P–Q) **"indüktif Q negatif işaretlidir"**
+11. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText > reactivePlan — Q/PF + TEİAŞ P–Q) **"sabit PF: her PCS'te aynı PF, S limitte kısıtlanır"**
+12. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText > reactivePlan — Q/PF + TEİAŞ P–Q) **"S limiti aşılırsa kısıtlar ve alan içinde kalır"**
+13. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText > reactivePlan — Q/PF + TEİAŞ P–Q) **"TEİAŞ alanı dışı: küçük bağlantı gücünde Q pu > 0.4"**
+14. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText > reactivePlan — Q/PF + TEİAŞ P–Q > planTimes — FL-02 zaman planı) **"now + SOC: başlangıç şimdi, bitiş başlangıç"**
+15. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText > reactivePlan — Q/PF + TEİAŞ P–Q > planTimes — FL-02 zaman planı) **"scheduled start geçmişteyse startOk=false"**
+16. (estimateProgram — beklenen sonuç (FL-02) > feederGroups — fider satırları > durationText > reactivePlan — Q/PF + TEİAŞ P–Q > planTimes — FL-02 zaman planı) **"bitiş başlangıçtan önceyse endOk=false"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -2037,15 +2519,19 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `services/device-service/src/alarm-state-repository.test.ts` (7 test)
+### `services/device-service/src/alarm-state-repository.test.ts` (11 test)
 
 1. (AlarmStateRepository (Faz 0 eki)) **"initialize DDL'i oluşturur"**
 2. (AlarmStateRepository (Faz 0 eki)) **"activate UPSERT üretir — yeni oluşumda resolved sıfırlanır"**
 3. (AlarmStateRepository (Faz 0 eki)) **"deactivate yalnızca aktif satırı kapatır"**
 4. (AlarmStateRepository (Faz 0 eki)) **"resolve — aktif satır bulunursa true"**
-5. (AlarmStateRepository (Faz 0 eki)) **"resolve — aktif satır yoksa false (409 kaynağı)"**
-6. (AlarmStateRepository (Faz 0 eki)) **"resetAll cihazların bayat aktiflerini kapatır"**
-7. (AlarmStateRepository (Faz 0 eki)) **"listActive / recentEnded sorguları tabloyu okur"**
+5. (AlarmStateRepository (Faz 0 eki)) **"resolve — not verilirse saklanır"**
+6. (AlarmStateRepository (Faz 0 eki)) **"acknowledge — aktif satırı idempotent teyit eder"**
+7. (AlarmStateRepository (Faz 0 eki)) **"acknowledge — aktif satır yoksa false (409 kaynağı)"**
+8. (AlarmStateRepository (Faz 0 eki)) **"listActive ack/çözüm notu alanlarını mapler"**
+9. (AlarmStateRepository (Faz 0 eki)) **"resolve — aktif satır yoksa false (409 kaynağı)"**
+10. (AlarmStateRepository (Faz 0 eki)) **"resetAll cihazların bayat aktiflerini kapatır"**
+11. (AlarmStateRepository (Faz 0 eki)) **"listActive / recentEnded sorguları tabloyu okur"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -2302,6 +2788,14 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `services/management-service/src/container-telemetry-source.test.ts` (3 test)
+
+1. (ContainerTelemetrySource — hub cache köprüsü) **"kompozit kimlikle satırları toplar"**
+2. (ContainerTelemetrySource — hub cache köprüsü) **"token yoksa çekmez (fail-closed)"**
+3. (ContainerTelemetrySource — hub cache köprüsü) **"hata/başarısız yanıtta önceki satırları korur"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `services/management-service/src/cycle-snapshot-store.test.ts` (10 test)
 
 1. (CycleSnapshotStore) **"record + snapshot: değer adıyla okunur, unit ve recordedAt taşınır"**
@@ -2340,6 +2834,21 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `services/management-service/src/management-runtime.test.ts` (10 test)
+
+1. (ManagementRuntime — çevrim + izolasyon (K3/K10)) **"start activate + rebuild çağırır"**
+2. (ManagementRuntime — çevrim + izolasyon (K3/K10)) **"runCycle hook'ları sayar ve hatayı izole eder"**
+3. (ManagementRuntime — çevrim + izolasyon (K3/K10)) **"host snapshot canonical ve latest erişimi verir"**
+4. (ManagementRuntime — çevrim + izolasyon (K3/K10)) **"host derived portu ve snapshot enumerasyonu sağlar"**
+5. (ManagementRuntime — çevrim + izolasyon (K3/K10)) **"paramsProvider her çevrimde tazelenir"**
+6. (ManagementRuntime — çevrim + izolasyon (K3/K10)) **"extraSnapshot container satırlarını kompozit kimlikle birleştirir"**
+7. (ManagementRuntime — çevrim + izolasyon (K3/K10)) **"start paramsProvider ile tazeler (activate doğru params görür)"**
+8. (ManagementRuntime — çevrim + izolasyon (K3/K10)) **"activate başarısızsa sonraki çevrimde yeniden denenir"**
+9. (ManagementRuntime — çevrim + izolasyon (K3/K10)) **"start edilmeden runCycle boş rapor döner"**
+10. (ManagementRuntime — çevrim + izolasyon (K3/K10) > MemoryExtensionStateStore) **"get/put/delete çalışır"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `services/management-service/src/management-service.test.ts` (6 test)
 
 1. (ManagementService) **"start: MANAGEMENT worker kaydedilir; job telemetrisi snapshot'a yazılır"**
@@ -2363,12 +2872,50 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `services/management-service/src/params-source.test.ts` (6 test)
+
+1. (loadRuntimeParams — Redis öncelikli, dosya yedek) **"Redis'te değer varsa onu döner"**
+2. (loadRuntimeParams — Redis öncelikli, dosya yedek) **"Redis boşsa dosyaya düşer"**
+3. (loadRuntimeParams — Redis öncelikli, dosya yedek) **"ikisi de yoksa boş nesne"**
+4. (loadRuntimeParams — Redis öncelikli, dosya yedek) **"bozuk Redis ve dosya → boş nesne (kademeli bozulma)"**
+5. (loadRuntimeParams — Redis öncelikli, dosya yedek > mergeParams — dosya tabanı + Redis overlay) **"iç içe config'i silmeden düz runtime anahtarlarını üzerine yazar"**
+6. (loadRuntimeParams — Redis öncelikli, dosya yedek > mergeParams — dosya tabanı + Redis overlay) **"Redis overlay'i dosya tabanını boşaltmaz (önceki davranışın aksine)"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `services/management-service/src/ppc-rule.test.ts` (4 test)
 
 1. (PPC sinyal zinciri (WS3 + D4)) **"bağlantı koptu (0) → kural ateşler + kanala auto:<rule> trace ile gider"**
 2. (PPC sinyal zinciri (WS3 + D4)) **"stale eşlemesi (2) de tetikler; bağlı (1) ATEŞLEMEZ"**
 3. (PPC sinyal zinciri (WS3 + D4)) **"kenar-tetik: aynı snapshot ikinci kez değerlendirilmez"**
 4. (PPC sinyal zinciri (WS3 + D4)) **"kanal fail (ok=false) → aksiyon fail sonucu; sonraki aksiyon DEVAM eder"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `services/management-service/src/queue-action-ports.test.ts` (5 test)
+
+1. (QueueActionPorts — extension aksiyon portları (K9)) **"command: adlandırılmış komut builder + executeAndWait"**
+2. (QueueActionPorts — extension aksiyon portları (K9)) **"command: çözümleme hatası reason döner"**
+3. (QueueActionPorts — extension aksiyon portları (K9)) **"command: ham telemetri yazımı job üretir"**
+4. (QueueActionPorts — extension aksiyon portları (K9)) **"command: komut da telemetri de yoksa reddeder"**
+5. (QueueActionPorts — extension aksiyon portları (K9)) **"maneuver: kanal yoksa fail (kademeli bozulma)"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `services/management-service/src/redis-derived-value-store.test.ts` (3 test)
+
+1. (RedisDerivedValueStore — türetilmiş değerler (Redis)) **"put → anahtar şemasıyla yazar, get geri okur"**
+2. (RedisDerivedValueStore — türetilmiş değerler (Redis)) **"yoksa undefined"**
+3. (RedisDerivedValueStore — türetilmiş değerler (Redis)) **"bozuk JSON undefined (kademeli bozulma)"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `services/management-service/src/redis-extension-state-store.test.ts` (4 test)
+
+1. (RedisExtensionStateStore — kalıcı state (A1)) **"put/get JSON round-trip"**
+2. (RedisExtensionStateStore — kalıcı state (A1)) **"yoksa undefined"**
+3. (RedisExtensionStateStore — kalıcı state (A1)) **"delete anahtarı siler"**
+4. (RedisExtensionStateStore — kalıcı state (A1)) **"bozuk JSON undefined döner (yeniden inşa)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -2386,7 +2933,7 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `services/management-service/src/rule-evaluator.test.ts` (21 test)
+### `services/management-service/src/rule-evaluator.test.ts` (25 test)
 
 1. (RuleEvaluator) **"yükselen kenarda bir kez döner; aktifken tekrarlamaz"**
 2. (RuleEvaluator) **"düşüş sonrası yeniden yükseliş yeni kenardır (cooldown yoksa ateşler)"**
@@ -2409,6 +2956,10 @@
 19. (RuleEvaluator > RuleEvaluator — A2 abs operatörleri > RuleEvaluator — armAfterFalse (NEW-7)) **"başlangıçta koşul zaten TRUE ise ateşlemez"**
 20. (RuleEvaluator > RuleEvaluator — A2 abs operatörleri > RuleEvaluator — armAfterFalse (NEW-7)) **"boş snapshot kuralı KURMAZ; değer gelip TRUE ise yine ateşlemez"**
 21. (RuleEvaluator > RuleEvaluator — A2 abs operatörleri > RuleEvaluator — armAfterFalse (NEW-7)) **"gerçek FALSE görüldükten sonraki yükselen kenarda ateşler"**
+22. (RuleEvaluator > RuleEvaluator — A2 abs operatörleri > RuleEvaluator — armAfterFalse (NEW-7) > stale op (FL-09 — kalp atışı/link kaybı)) **"değer eşik süresi boyunca değişmezse ateşler; değişince sıfırlanır"**
+23. (RuleEvaluator > RuleEvaluator — A2 abs operatörleri > RuleEvaluator — armAfterFalse (NEW-7) > stale op (FL-09 — kalp atışı/link kaybı)) **"değer değişiyorsa (canlı kalp atışı) hiç ateşlemez"**
+24. (RuleEvaluator > RuleEvaluator — A2 abs operatörleri > RuleEvaluator — armAfterFalse (NEW-7) > stale op (FL-09 — kalp atışı/link kaybı)) **"taze değer yoksa (link kaybı) ateşler"**
+25. (RuleEvaluator > RuleEvaluator — A2 abs operatörleri > RuleEvaluator — armAfterFalse (NEW-7) > stale op (FL-09 — kalp atışı/link kaybı)) **"bayat değerler arming sayılmaz: başlangıçta boş snapshot ateşlemez"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -2666,12 +3217,14 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `services/web-service/src/infrastructure/hub-tunnel/hub-consumer-client.test.ts` (4 test)
+### `services/web-service/src/infrastructure/hub-tunnel/hub-consumer-client.test.ts` (6 test)
 
 1. (HubConsumerClient) **"AK-1.1: peers() tipli liste döner + auth başlığı taşır"**
 2. (HubConsumerClient) **"openSession POST /sessions"**
 3. (HubConsumerClient) **"access programatik erişim URL'i kurar"**
 4. (HubConsumerClient) **"ok olmayan yanıt HubConsumerError fırlatır"**
+5. (HubConsumerClient > HubConsumerClient — erişim zaman aşımı (stream slotu sızıntısı)) **"kaybolan yanıt AbortSignal ile iptal edilir (fetch sonsuza asılı kalmaz)"**
+6. (HubConsumerClient > HubConsumerClient — erişim zaman aşımı (stream slotu sızıntısı)) **"access isteği AbortSignal taşır (varsayılan 90 sn)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -2725,7 +3278,7 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `services/web-service/src/infrastructure/persistence/operation-run-store.test.ts` (6 test)
+### `services/web-service/src/infrastructure/persistence/operation-run-store.test.ts` (8 test)
 
 1. (OperationRunStore) **"initialize DDL oluşturur (operation_runs + indeksler)"**
 2. (OperationRunStore) **"begin: running INSERT — parametreler birebir"**
@@ -2733,6 +3286,8 @@
 4. (OperationRunStore) **"finish: terminal durum UPDATE — params birebir; hata throw"**
 5. (OperationRunStore) **"findById: satır eşlenir; yoksa undefined"**
 6. (OperationRunStore) **"listRecent: started_at DESC limit; boş liste"**
+7. (OperationRunStore) **"listRecent: filtre + offset parametreleri sırayla bağlanır (T-7)"**
+8. (OperationRunStore) **"updateStep: state dizisindeki indeksi günceller (FR-2)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -2740,6 +3295,18 @@
 
 1. (ensureSiteField) **"FIELD_ID + isim ile UPSERT çalıştırır (ON CONFLICT DO NOTHING)"**
 2. (ensureSiteField) **"boş isim yerine varsayılan kullanılmaz — config'in sorumluluğu"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `services/web-service/src/infrastructure/persistence/site-params-store.test.ts` (7 test)
+
+1. (normalizeParams — site parametre şeması (T-6)) **"boolean/number/string kabul eder"**
+2. (normalizeParams — site parametre şeması (T-6)) **"nesne/array/NaN/undefined REDDEDİLİR"**
+3. (normalizeParams — site parametre şeması (T-6)) **"geçersiz anahtar REDDEDİLİR"**
+4. (normalizeParams — site parametre şeması (T-6)) **"çok uzun string REDDEDİLİR"**
+5. (normalizeParams — site parametre şeması (T-6) > SiteParamsStore — PG erişimi) **"initialize tabloyu oluşturur"**
+6. (normalizeParams — site parametre şeması (T-6) > SiteParamsStore — PG erişimi) **"put JSON gövdeyi ve aktörü yazar"**
+7. (normalizeParams — site parametre şeması (T-6) > SiteParamsStore — PG erişimi) **"get kayıt yoksa boş nesne döner"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -2868,7 +3435,7 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `services/web-service/src/presentation/routes/alarm-routes.test.ts` (8 test)
+### `services/web-service/src/presentation/routes/alarm-routes.test.ts` (10 test)
 
 1. (alarm-routes (Faz 0 eki)) **"GET /alarms — aktif + kapananlar birleşik döner"**
 2. (alarm-routes (Faz 0 eki)) **"POST /alarms/resolve — teknik: audit log + DB güncellemesi"**
@@ -2878,6 +3445,8 @@
 6. (alarm-routes (Faz 0 eki)) **"POST /alarms/resolve — aktif olmayan alarm 409"**
 7. (alarm-routes (Faz 0 eki)) **"POST /alarms/resolve — audit log fail-closed: yazılamazsa 500 + DB'ye GİDİLMEZ"**
 8. (alarm-routes (Faz 0 eki)) **"POST /alarms/resolve — eksik gövde 400"**
+9. (alarm-routes (Faz 0 eki) > alarm-routes — FL-06 tüm alarmlar temizlenince kurtarma delegasyonu) **"aktif alarm kalmadıysa onAllClearRecovery BİR kez çağrılır"**
+10. (alarm-routes (Faz 0 eki) > alarm-routes — FL-06 tüm alarmlar temizlenince kurtarma delegasyonu) **"başka aktif alarm varken kurtarma TETİKLENMEZ (recovery waits)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -2965,6 +3534,14 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `services/web-service/src/presentation/routes/derived-routes.test.ts` (3 test)
+
+1. (derivedRoutes — GET /api/fields/:fieldId/derived) **"istasyon anahtarına göre Redis değerlerini döner"**
+2. (derivedRoutes — GET /api/fields/:fieldId/derived) **"olmayan istasyon nesnesi atlanır"**
+3. (derivedRoutes — GET /api/fields/:fieldId/derived) **"oturum yoksa 401"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `services/web-service/src/presentation/routes/device-routes.test.ts` (2 test)
 
 1. (device-routes (T0.6 + Faz 5.1 B3)) **"GET /devices → 200 {devices}"**
@@ -3031,6 +3608,15 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `services/web-service/src/presentation/routes/internal-container-routes.test.ts` (4 test)
+
+1. (internalContainerRoutes — GET /api/internal/containers/telemetry) **"container başına son satırları döner"**
+2. (internalContainerRoutes — GET /api/internal/containers/telemetry) **"yanlış token 403"**
+3. (internalContainerRoutes — GET /api/internal/containers/telemetry) **"token tanımsızsa fail-closed (403)"**
+4. (internalContainerRoutes — GET /api/internal/containers/telemetry) **"görünüm yoksa boş nesne"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `services/web-service/src/presentation/routes/log-routes.test.ts` (10 test)
 
 1. (log-routes (T0.6)) **"GET / → 200 {logs}"**
@@ -3046,7 +3632,7 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
-### `services/web-service/src/presentation/routes/maneuver-routes.test.ts` (19 test)
+### `services/web-service/src/presentation/routes/maneuver-routes.test.ts` (20 test)
 
 1. (maneuver/operation rotaları — yetki) **"yetki yok → 403 (tüm uçlar)"**
 2. (maneuver/operation rotaları — yetki) **"Bearer admin/teknik kabul; guest 403"**
@@ -3055,18 +3641,19 @@
 5. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"POST /maneuvers/:name/execute: executor argümanları + 200"**
 6. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"UC-4: x-gd-operation-id kökeni → trigger boss:<id> + createdBy boss"**
 7. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"UC-13: systems → executor'a remoteSystem olarak geçer (uzak adım hedefi)"**
-8. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"HTTP eşlemesi: not_found 404 / missing_param 400 / persist 503 / failed 422"**
-9. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"rolled_back → 200 (terminal durum alanıyla)"**
-10. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"GET /operations/runs + /runs/:id (yok → 404)"**
-11. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"teknik/guest tanım YÖNETİMİNE erişemez (403) — yürütme erişebilir"**
-12. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"bozuk tanım → 400 (persist anında zod — kaydedilmez)"**
-13. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"mükerrer kayıt → 409; audit + persist zinciri"**
-14. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"audit FAIL-CLOSED: audit yazılamazsa tanım REDDEDİLİR (§11.2)"**
-15. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"PUT: isim uyuşmazlığı 400; başarılı güncelleme 200"**
-16. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"DELETE: yumuşak silme (enabled=false); yoksa 404"**
-17. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"operasyon tanımı: bozuk şema 400; geçerli 201"**
-18. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2) > yürütme rotaları — 15 sn → 202 (KURAL-MOTORU-V2 §3.2)) **"uzun yürütme → 202 {status:running}; yürütme arka planda sürer"**
-19. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2) > yürütme rotaları — 15 sn → 202 (KURAL-MOTORU-V2 §3.2)) **"hızlı yürütme → normal sonuç (202 DEĞİL)"**
+8. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"remoteTimeoutMs body'den executor'a geçer; 600000 üstü reddedilir"**
+9. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"HTTP eşlemesi: not_found 404 / missing_param 400 / persist 503 / failed 422"**
+10. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"rolled_back → 200 (terminal durum alanıyla)"**
+11. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma) **"GET /operations/runs + /runs/:id (yok → 404)"**
+12. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"teknik/guest tanım YÖNETİMİNE erişemez (403) — yürütme erişebilir"**
+13. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"bozuk tanım → 400 (persist anında zod — kaydedilmez)"**
+14. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"mükerrer kayıt → 409; audit + persist zinciri"**
+15. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"audit FAIL-CLOSED: audit yazılamazsa tanım REDDEDİLİR (§11.2)"**
+16. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"PUT: isim uyuşmazlığı 400; başarılı güncelleme 200"**
+17. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"DELETE: yumuşak silme (enabled=false); yoksa 404"**
+18. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2)) **"operasyon tanımı: bozuk şema 400; geçerli 201"**
+19. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2) > yürütme rotaları — 15 sn → 202 (KURAL-MOTORU-V2 §3.2)) **"uzun yürütme → 202 {status:running}; yürütme arka planda sürer"**
+20. (maneuver/operation rotaları — yetki > manevra/operasyon rotaları — yürütme + okuma > tanım YÖNETİMİ rotaları (yalnız admin — §11.2) > yürütme rotaları — 15 sn → 202 (KURAL-MOTORU-V2 §3.2)) **"hızlı yürütme → normal sonuç (202 DEĞİL)"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
@@ -3183,6 +3770,46 @@
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 
+### `services/web-service/src/tiers/site/infrastructure/alarms/alarm-mirror.test.ts` (5 test)
+
+1. (AlarmMirror) **"AK-1.2 — composite kimlik ayrışır (aynı alarm iki konteynerde)"**
+2. (AlarmMirror) **"AK-1.1 — baseline sonrası yükselen kenar geçiş üretir"**
+3. (AlarmMirror) **"AK-1.3 — aynı durum tekrar gelirse geçiş üretilmez (dedup)"**
+4. (AlarmMirror) **"düşen kenar ve yanıttan kaybolan alarm cleared üretir"**
+5. (AlarmMirror) **"snapshot son bilinen durumu döner"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `services/web-service/src/tiers/site/infrastructure/alarms/alarm-transition-logger.test.ts` (10 test)
+
+1. (AlarmTransitionLogger) **"AK-2.1 — yükselen kenar device_alarm olarak yazılır"**
+2. (AlarmTransitionLogger) **"AK-2.2 — düşen kenar device_alarm_cleared olarak yazılır"**
+3. (AlarmTransitionLogger) **"AK-2.4 — context kaynak konteyner referansını taşır"**
+4. (AlarmTransitionLogger) **"AK-2.3 — yazım hatası geçişi kuyrukta tutar, sonraki turda yeniden yazar"**
+5. (AlarmTransitionLogger > AlarmTransitionLogger — içerik ve toplu işleme) **"mesaj ve seviye geçiş türüne göre yazılır"**
+6. (AlarmTransitionLogger > AlarmTransitionLogger — içerik ve toplu işleme) **"context endedAt taşır, startedAt yoksa alan eklenmez"**
+7. (AlarmTransitionLogger > AlarmTransitionLogger — içerik ve toplu işleme) **"boş geçiş listesi audit'e yazmaz"**
+8. (AlarmTransitionLogger > AlarmTransitionLogger — içerik ve toplu işleme) **"birden çok hata birikirse hepsi kuyrukta tutulur ve sırayla yazılır"**
+9. (AlarmTransitionLogger > AlarmTransitionLogger — içerik ve toplu işleme > AlarmTransitionLogger — tam metin/alan sözleşmesi) **"yükselen mesaj metni birebir, context startedAt taşır"**
+10. (AlarmTransitionLogger > AlarmTransitionLogger — içerik ve toplu işleme > AlarmTransitionLogger — tam metin/alan sözleşmesi) **"düşen mesaj metni birebir"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `services/web-service/src/tiers/site/infrastructure/container-telemetry/autonomous-puller.test.ts` (10 test)
+
+1. (AutonomousPuller) **"AK-1.1 — UI oturumu olmadan connected peer'ları periyodik çeker"**
+2. (AutonomousPuller) **"AK-1.2 — uçuşta istek sayısı ≤ parallel (40 peer, 4 paralel)"**
+3. (AutonomousPuller) **"AK-1.3 — kadans: interval 2 sn, 10 sn'de peer başına ~5-6 çekim"**
+4. (AutonomousPuller) **"AK-1.4 — hatalı/yavaş peer kuyruğu kilitlemez, sonuç raporlanır"**
+5. (AutonomousPuller) **"bağlı olmayan (idle/stale) peer çekilmez"**
+6. (AutonomousPuller > AutonomousPuller — sınırlar ve yaşam döngüsü) **"interval/parallel sınırları uygulanır (interval<100→100, parallel<1→1)"**
+7. (AutonomousPuller > AutonomousPuller — sınırlar ve yaşam döngüsü) **"stop() sonrası çekim durur; start() idempotenttir"**
+8. (AutonomousPuller > AutonomousPuller — sınırlar ve yaşam döngüsü) **"lastPulledAt çekim sonrası dolar; uçuşta peer tekrar çekilmez"**
+9. (AutonomousPuller > AutonomousPuller — sınırlar ve yaşam döngüsü) **"enjekte edilen zamanlayıcı fonksiyonları kullanılır"**
+10. (AutonomousPuller > AutonomousPuller — sınırlar ve yaşam döngüsü) **"onResult verilmezse hata yutulur ve çekim sürer"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
 ### `services/web-service/src/tiers/site/infrastructure/container-telemetry/container-connection-telemetry-publisher.test.ts` (4 test)
 
 1. (ContainerConnectionTelemetryPublisher) **"connected → value 1 MANAGEMENT job'ı (deviceId=field)"**
@@ -3211,6 +3838,14 @@
 1. (HubTtlCache) **"TTL içinde değeri döner; süre geçince get undefined"**
 2. (HubTtlCache) **"peek TTL'e bakmaz (son değer fallback)"**
 3. (HubTtlCache) **"delete + clear"**
+
+[DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
+
+### `services/web-service/src/tiers/site/infrastructure/container-telemetry/pull-health.test.ts` (3 test)
+
+1. (PullHealth) **"AK-1.5 — %50+ hata ve ≥20 örnek → uyarı; cooldown sonrası yeniden"**
+2. (PullHealth) **"örnek sayısı eşiğin altındayken uyarı yok"**
+3. (PullHealth) **"hata oranı eşiğin altındaysa uyarı yok"**
 
 [DOSYA NOTU] <kapsanmayan dallar — KAPANIŞ §B.2'ye taşınır; boşsa satır silinir>
 

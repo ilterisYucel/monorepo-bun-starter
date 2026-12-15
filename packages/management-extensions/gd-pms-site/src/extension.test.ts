@@ -6,6 +6,9 @@ import {
   computeStation,
   evaluateProgram,
   poiStep,
+  applyPlantControl,
+  evaluatePlantControl,
+  readPlantControlParams,
   readProgramParams,
   readSiteParams,
   unitScope,
@@ -268,8 +271,19 @@ describe("GdPmsSiteExtension — onControl yayını", () => {  it("her istasyon 
         get: () => undefined,
         latest: (id: string) => (id.startsWith("BSC") ? healthyBsc : healthyPcs),
       },
-      actions: {},
-      state: {},
+      actions: {
+        command: async () => ({ success: true }),
+        maneuver: async () => ({ ok: true }),
+        operation: async () => ({ ok: true }),
+        log: async () => undefined,
+        notify: async () => undefined,
+      },
+      state: {
+        get: async () => undefined,
+        put: async () => undefined,
+        delete: async () => undefined,
+      },
+      market: { series: async () => [] },
       derived: {
         put: async (key: string, payload: Record<string, unknown>) => {
           puts.push({ key, payload });
@@ -365,6 +379,171 @@ describe("evaluateProgram — SOC'a kadar şarj/deşarj denetimi", () => {
     );
     expect(again.newlyDone).toEqual([]);
     expect(again.allDone).toBe(true);
+  });
+
+  /* AK-1.x — limit-kapalı tamamlama (FL02-PROGRAM-TAMAMLAMA SPEC). */
+  const rowsWithLimits = (socs: Record<string, number>, limits: { chg?: number; dis?: number }) => (deviceId: string) =>
+    rows([
+      ["BSC SOC", socs[deviceId] ?? 50],
+      ...(limits.chg !== undefined ? ([["Charge Power Limit", limits.chg, "kW"]] as Array<[string, unknown, string]>) : []),
+      ...(limits.dis !== undefined ? ([["Discharge Power Limit", limits.dis, "kW"]] as Array<[string, unknown, string]>) : []),
+    ] as Array<[string, unknown, string?]>);
+
+  it("AK-1.1 — tabanda (3.5) deşarj limiti sıfırken birim tamamlanır", () => {
+    const program = { active: true, dir: "dis" as const, targetSoc: 3.5, startedAt: 1, units: [1] };
+    const out = evaluateProgram(
+      program,
+      runtime,
+      scopes,
+      rowsWithLimits({ "container-1:BSC-1": 3.62, "container-1:BSC-2": 3.71 }, { dis: 0 }),
+    );
+    expect(out.progress[0]).toMatchObject({ unit: 1, done: true });
+    expect(out.allDone).toBe(true);
+  });
+
+  it("AK-1.2 — tavanda (97) şarj limiti sıfırken birim tamamlanır", () => {
+    const program = { active: true, dir: "chg" as const, targetSoc: 97, startedAt: 1, units: [1] };
+    const out = evaluateProgram(
+      program,
+      runtime,
+      scopes,
+      rowsWithLimits({ "container-1:BSC-1": 96.6, "container-1:BSC-2": 96.7 }, { chg: 0 }),
+    );
+    expect(out.progress[0]).toMatchObject({ unit: 1, done: true });
+    expect(out.allDone).toBe(true);
+  });
+
+  it("AK-1.3 — limit açıkken Δ bandı tamamlamaz", () => {
+    const program = { active: true, dir: "dis" as const, targetSoc: 50, startedAt: 1, units: [1] };
+    const out = evaluateProgram(
+      program,
+      runtime,
+      scopes,
+      rowsWithLimits({ "container-1:BSC-1": 50.2, "container-1:BSC-2": 50.2 }, { dis: 1200 }),
+    );
+    expect(out.progress[0]!.done).toBe(false);
+    expect(out.allDone).toBe(false);
+  });
+
+  it("AK-1.4 — limit satırı yoksa limit terimi kapalıdır", () => {
+    const program = { active: true, dir: "dis" as const, targetSoc: 3.5, startedAt: 1, units: [1] };
+    const out = evaluateProgram(program, runtime, scopes, rowsOf({ "container-1:BSC-1": 3.6, "container-1:BSC-2": 3.6 }));
+    expect(out.progress[0]!.done).toBe(false);
+  });
+
+  it("AK-1.5 — canlı senaryo: SOC 3.68, 30065 ≈ 0.491 kW/BSC → etkin-sıfır, birim tamamlanır", () => {
+    const program = { active: true, dir: "dis" as const, targetSoc: 3.5, startedAt: 1, units: [1] };
+    const out = evaluateProgram(
+      program,
+      runtime,
+      scopes,
+      rowsWithLimits({ "container-1:BSC-1": 3.68, "container-1:BSC-2": 3.71 }, { dis: 0.491 }),
+    );
+    expect(out.progress[0]).toMatchObject({ unit: 1, done: true });
+    expect(out.allDone).toBe(true);
+  });
+
+  it("AK-1.6 — BSC başına 1 kW eşiği aşılırsa tamamlanmaz", () => {
+    const program = { active: true, dir: "dis" as const, targetSoc: 3.5, startedAt: 1, units: [1] };
+    const out = evaluateProgram(
+      program,
+      runtime,
+      scopes,
+      rowsWithLimits({ "container-1:BSC-1": 3.68, "container-1:BSC-2": 3.71 }, { dis: 1.5 }),
+    );
+    expect(out.progress[0]!.done).toBe(false);
+  });
+});
+
+describe("GdPmsSiteExtension — programStopAt (zaman/enerji sınırı)", () => {
+  it("readProgramParams: programStopAt epoch sn olarak okunur", () => {
+    const program = readProgramParams({
+      programActive: true,
+      programDir: "dis",
+      programTargetSoc: 3.5,
+      programUnits: "1",
+      programStopAt: 1765800000,
+    });
+    expect(program?.stopAt).toBe(1765800000);
+    const noStop = readProgramParams({
+      programActive: true,
+      programDir: "dis",
+      programTargetSoc: 3.5,
+      programUnits: "1",
+      programStopAt: 0,
+    });
+    expect(noStop?.stopAt).toBeUndefined();
+  });
+
+  it("süre dolunca SOC hedefe ulaşmasa da PCS'ler durdurulur ve program completed olur", async () => {
+    const commands: Array<{ deviceId: string; command?: string }> = [];
+    const puts: Array<{ key: string; payload: Record<string, unknown> }> = [];
+    const rowsByDevice: Record<string, Row[]> = {
+      "container-1:BSC-1": rows([["BSC SOC", 62]]),
+      "container-1:BSC-2": rows([["BSC SOC", 61]]),
+      "PCS-1": healthyPcs,
+      "PCS-2": healthyPcs,
+    };
+    const host = {
+      tier: "site",
+      snapshot: {
+        devices: () => Object.keys(rowsByDevice),
+        get: () => undefined,
+        latest: (id: string) => rowsByDevice[id] ?? [],
+      },
+      actions: {
+        command: async (input: { deviceId: string; command?: string }) => {
+          commands.push(input);
+          return { success: true };
+        },
+        maneuver: async () => ({ ok: true }),
+        operation: async () => ({ ok: true }),
+        log: async () => undefined,
+        notify: async () => undefined,
+      },
+      state: {
+        get: async () => undefined,
+        put: async () => undefined,
+        delete: async () => undefined,
+      },
+      derived: {
+        put: async (key: string, payload: Record<string, unknown>) => puts.push({ key, payload }),
+        get: async () => undefined,
+      },
+      params: {
+        gdPmsSite: {
+          stations: [
+            {
+              key: "bess1",
+              bsc: ["container-1:BSC-1", "container-1:BSC-2"],
+              pcs: ["PCS-1", "PCS-2"],
+            },
+          ],
+        },
+        programActive: true,
+        programDir: "chg",
+        programTargetSoc: 97,
+        programStartedAt: 500,
+        programStation: "bess1",
+        programUnits: "1",
+        // Geçmişte kalmış bitiş → süre kapısı açık.
+        programStopAt: 1,
+      },
+      logger: { info: () => undefined, warn: () => undefined, error: () => undefined },
+    } as unknown as ManagementHost;
+
+    const extension = new GdPmsSiteExtension();
+    await extension.activate(host);
+    await extension.onControl(host, 1000);
+
+    const stopped = commands.filter((c) => c.command === "standby").map((c) => c.deviceId);
+    expect(stopped.sort()).toEqual(["PCS-1", "PCS-2"]);
+    expect(puts[0]!.payload.program).toMatchObject({
+      state: "completed",
+      dir: "chg",
+      targetSoc: 97,
+      units: [{ unit: 1, done: true }],
+    });
   });
 });
 
@@ -517,5 +696,125 @@ describe("rest gating — rest bitmeden birim yeni programa alınmaz", () => {
     const last = puts.at(-1)!.payload.program as Record<string, unknown>;
     expect(last).toMatchObject({ state: "blocked", reason: "rest" });
     expect(commands.length).toBe(commandsAfterRest);
+  });
+});
+
+describe("Plant controller — arbitraj / tepe kesme (v1)", () => {
+  const arbParams = (overrides: Record<string, unknown> = {}) =>
+    readPlantControlParams({
+      plantMode: "arb",
+      plantArbMW: 2,
+      plantArbSocMax: 90,
+      plantReserveSoc: 10,
+      plantRulePtfOn: true,
+      plantRulePtfOp: ">",
+      plantRulePtfVal: 2000,
+      plantRulePtfAct: "dis",
+      plantRulePtfMw: 1.5,
+      ...overrides,
+    });
+
+  it("readPlantControlParams: düz anahtarlar + geçersiz mod → manual", () => {
+    const p = arbParams();
+    expect(p.mode).toBe("arb");
+    expect(p.rules.ptf).toMatchObject({ on: true, op: ">", value: 2000, act: "dis", mw: 1.5 });
+    expect(readPlantControlParams({ plantMode: "x" }).mode).toBe("manual");
+    expect(readPlantControlParams({}).rules).toEqual({});
+  });
+
+  it("PTF koşulu doğruysa deşarj kararı; güç maxMW ile sınırlı", () => {
+    const p = arbParams({ plantArbMW: 1 });
+    const d = evaluatePlantControl(p, { ptf: 2500 }, 55);
+    expect(d).toMatchObject({ active: true, dir: "dis", mw: 1, rule: "ptf" });
+    const off = evaluatePlantControl(p, { ptf: 1500 }, 55);
+    expect(off.active).toBe(false);
+    expect(off.reason).toBe("no_condition");
+  });
+
+  it("öncelik: SMF kuralı PTF'den önce değerlendirilir; PTF yoksa SMF kullanılır", () => {
+    const p = readPlantControlParams({
+      plantMode: "arb",
+      plantArbMW: 3,
+      plantRuleSmfOn: true,
+      plantRuleSmfOp: "<",
+      plantRuleSmfVal: 1800,
+      plantRuleSmfAct: "chg",
+      plantRuleSmfMw: 1,
+      plantRulePtfOn: true,
+      plantRulePtfOp: ">",
+      plantRulePtfVal: 0,
+      plantRulePtfAct: "dis",
+      plantRulePtfMw: 2,
+    });
+    const d = evaluatePlantControl(p, { ptf: 3000, smf: 1500 }, 55);
+    expect(d).toMatchObject({ active: true, dir: "chg", mw: 1, rule: "smf" });
+    const noSmf = evaluatePlantControl(p, { ptf: 3000 }, 55);
+    expect(noSmf).toMatchObject({ active: true, dir: "dis", mw: 2, rule: "ptf" });
+  });
+
+  it("SOC penceresi: şarjda arbSocMax, deşarjda reserveSoc bloğu", () => {
+    const p = arbParams();
+    expect(evaluatePlantControl(p, { ptf: 2500 }, 9.5).reason).toBe("soc_reserve");
+    expect(evaluatePlantControl(p, { ptf: 2500 }, 9.5).active).toBe(false);
+    const chg = arbParams({ plantRulePtfAct: "chg", plantRulePtfOp: "<", plantRulePtfVal: 900 });
+    expect(evaluatePlantControl(chg, { ptf: 800 }, 92)).toMatchObject({
+      active: false,
+      reason: "soc_max",
+    });
+  });
+
+  it("tepe kesme: PoC eşik üstü → şarj, altı → deşarj, bant içi → 0", () => {
+    const p = readPlantControlParams({ plantMode: "peak", plantPeakMW: 10, plantArbMW: 5 });
+    expect(evaluatePlantControl(p, { poi0: 13 }, 50)).toMatchObject({ active: true, dir: "chg", mw: 3 });
+    expect(evaluatePlantControl(p, { poi0: 7 }, 50)).toMatchObject({ active: true, dir: "dis", mw: 3 });
+    expect(evaluatePlantControl(p, { poi0: 10.05 }, 50).active).toBe(false);
+    expect(evaluatePlantControl(p, {}, 50).reason).toBe("no_poc");
+  });
+
+  it("manuel modda hiçbir koşul yazmaz", () => {
+    expect(evaluatePlantControl(readPlantControlParams({}), { ptf: 9999 }, 50)).toMatchObject({
+      active: false,
+      mode: "manual",
+    });
+  });
+
+  it("applyPlantControl: kararı PCS komutlarına yazar, aynı hedefi tekrar yazmaz", async () => {
+    const commands: Array<{ deviceId: string; command?: string; params?: Record<string, unknown> }> = [];
+    const store = new Map<string, unknown>();
+    const host = {
+      tier: "site",
+      snapshot: { devices: () => [], get: () => undefined, latest: () => [] },
+      actions: {
+        command: async (input: { deviceId: string; command?: string; params?: Record<string, unknown> }) => {
+          commands.push(input);
+          return { success: true };
+        },
+        maneuver: async () => ({ ok: true }),
+        operation: async () => ({ ok: true }),
+        log: async () => undefined,
+        notify: async () => undefined,
+      },
+      state: {
+        get: async (key: string) => store.get(key),
+        put: async (key: string, value: unknown) => store.set(key, value),
+        delete: async (key: string) => store.delete(key),
+      },
+      derived: { put: async () => undefined, get: async () => undefined },
+      params: {},
+      market: { series: async () => [] },
+      logger: { info: () => undefined, warn: () => undefined, error: () => undefined },
+    } as unknown as ManagementHost;
+    const station = { key: "bess1", bsc: [], pcs: ["PCS-1", "PCS-3"] };
+    const decision = { active: true, mode: "arb" as const, dir: "dis" as const, mw: 2, rule: "ptf" as const };
+    await applyPlantControl(host, station, decision);
+    expect(commands.map((c) => `${c.deviceId}:${c.command}:${c.params?.powerKw}`)).toEqual([
+      "PCS-1:discharge:1000",
+      "PCS-3:discharge:1000",
+    ]);
+    const second = await applyPlantControl(host, station, decision);
+    expect(second.applied).toBe(0);
+    expect(commands).toHaveLength(2);
+    await applyPlantControl(host, station, { ...decision, active: false, mw: 0 });
+    expect(commands.filter((c) => c.command === "set_power_zero")).toHaveLength(2);
   });
 });

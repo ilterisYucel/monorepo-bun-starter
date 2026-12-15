@@ -125,6 +125,7 @@ import {
   PlatformMessageQueue,
   QUEUE_NAMES,
   JOB_RETRY_OPTIONS,
+  type QueueEvent,
 } from "./platform-message-queue";
 
 function makeConnection(overrides: Partial<RedisConnection> = {}): RedisConnection {
@@ -463,5 +464,109 @@ describe("PlatformMessageQueue yüzeyi (IMessageQueue)", () => {
     expect(workerMocks[0]!.close).toHaveBeenCalled();
     expect(queueEventsMocks[0]!.close).toHaveBeenCalled();
     expect(queueMocks[0]!.close).toHaveBeenCalled();
+  });
+});
+
+describe("PlatformMessageQueue backpressure (KUYRUK-GUVENILIRLIK)", () => {
+  it("AK-1.1 — WRITE_TELEMETRY bekleyen ≥ limit → eklenmez + backpressure olayı", async () => {
+    const events: QueueEvent[] = [];
+    const mq = new PlatformMessageQueue(makeConnection(), {
+      onQueueEvent: (event) => events.push(event),
+      now: () => 1_000,
+    });
+    await mq.addJob(job("WRITE_TELEMETRY")); // kuyruğu açar (getJobCounts {} → eklenir)
+    const queue = queueMocks[queueMocks.length - 1]!;
+    queue.add.mockClear();
+    queue.getJobCounts.mockResolvedValue({
+      prioritized: 150,
+      waiting: 30,
+      delayed: 20,
+      active: 5,
+    });
+    await mq.addJob(job("WRITE_TELEMETRY", { jobId: "j-2" }));
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      kind: "backpressure",
+      type: "WRITE_TELEMETRY",
+      pending: 200,
+      limit: 200,
+    });
+  });
+
+  it("AK-1.2 — kontrol tipleri (COMMAND_DEVICE) limit dışı: yine eklenir", async () => {
+    const events: QueueEvent[] = [];
+    const mq = new PlatformMessageQueue(makeConnection(), {
+      onQueueEvent: (event) => events.push(event),
+      now: () => 1_000,
+    });
+    await mq.addJob(job("COMMAND_DEVICE"));
+    const queue = queueMocks[queueMocks.length - 1]!;
+    queue.add.mockClear();
+    queue.getJobCounts.mockResolvedValue({ prioritized: 9999, waiting: 9999 });
+    await mq.addJob(job("COMMAND_DEVICE", { jobId: "c-2" }));
+    expect(queue.add).toHaveBeenCalledTimes(1);
+    expect(events).toEqual([]);
+  });
+
+  it("AK-1.3 — Redis OOM hatası yutulur ve oom olayı bildirilir", async () => {
+    const events: QueueEvent[] = [];
+    const mq = new PlatformMessageQueue(makeConnection(), {
+      onQueueEvent: (event) => events.push(event),
+      now: () => 1_000,
+    });
+    await mq.addJob(job("WRITE_TELEMETRY"));
+    const queue = queueMocks[queueMocks.length - 1]!;
+    queue.add.mockRejectedValueOnce(
+      new Error("OOM command not allowed when used memory > 'maxmemory'"),
+    );
+    await expect(mq.addJob(job("WRITE_TELEMETRY", { jobId: "j-oom" }))).resolves.toBeUndefined();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ kind: "oom", type: "WRITE_TELEMETRY" });
+  });
+
+  it("AK-1.4 — aynı tip+olay için cooldown: 30 sn içinde tek olay", async () => {
+    const events: QueueEvent[] = [];
+    let now = 1_000;
+    const mq = new PlatformMessageQueue(makeConnection(), {
+      onQueueEvent: (event) => events.push(event),
+      notifyCooldownMs: 30_000,
+      now: () => now,
+    });
+    await mq.addJob(job("WRITE_TELEMETRY"));
+    const queue = queueMocks[queueMocks.length - 1]!;
+    queue.getJobCounts.mockResolvedValue({ prioritized: 500 });
+    await mq.addJob(job("WRITE_TELEMETRY", { jobId: "a" }));
+    await mq.addJob(job("WRITE_TELEMETRY", { jobId: "b" }));
+    expect(events).toHaveLength(1);
+    now += 30_001;
+    await mq.addJob(job("WRITE_TELEMETRY", { jobId: "c" }));
+    expect(events).toHaveLength(2);
+  });
+
+  it("AK-1.5 — pendingLimits override (env karşılığı): limit 10", async () => {
+    const events: QueueEvent[] = [];
+    const mq = new PlatformMessageQueue(makeConnection(), {
+      pendingLimits: { WRITE_TELEMETRY: 10 },
+      onQueueEvent: (event) => events.push(event),
+      now: () => 1_000,
+    });
+    await mq.addJob(job("WRITE_TELEMETRY"));
+    const queue = queueMocks[queueMocks.length - 1]!;
+    queue.add.mockClear();
+    queue.getJobCounts.mockResolvedValue({ prioritized: 10 });
+    await mq.addJob(job("WRITE_TELEMETRY", { jobId: "j-10" }));
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(events[0]).toMatchObject({ kind: "backpressure", pending: 10, limit: 10 });
+  });
+
+  it("jobCounts okunamazsa kademeli: iş yine eklenir", async () => {
+    const mq = new PlatformMessageQueue(makeConnection());
+    await mq.addJob(job("WRITE_TELEMETRY"));
+    const queue = queueMocks[queueMocks.length - 1]!;
+    queue.add.mockClear();
+    queue.getJobCounts.mockRejectedValueOnce(new Error("redis down"));
+    await mq.addJob(job("WRITE_TELEMETRY", { jobId: "j-x" }));
+    expect(queue.add).toHaveBeenCalledTimes(1);
   });
 });
