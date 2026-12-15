@@ -1,4 +1,5 @@
 import { SITE_TOPOLOGY } from "../topology.js";
+import { buildPePcs, isPeRows } from "./pcs-pe.js";
 
 // Snapshot eşleme — TelemetryData satırlarından UI durum parçaları (T-2).
 // Değer yoksa `undefined`/`null` döner; sentetik değer ÜRETİLMEZ (K3).
@@ -143,6 +144,8 @@ function igbtMax(rows) {
 /** Sorgu — PCS ünitesi (durum + güç + sıcaklık). */
 export function buildPcs(rows) {
   if (!rows?.length) return null;
+  // PE PCSK 4390 + BCI (SPEC SIMULATOR-PE-BCI) — 3003 kodları Wattox'tan farklı.
+  if (isPeRows(rows)) return buildPePcs(rows);
   const operationStatus = numberOf(rows, "PCS Operation Status");
   const stateMap = { 0: "stop", 1: "stby", 2: "chg", 3: "dis", 4: "stby", 5: "off", 6: "fault" };
   return {

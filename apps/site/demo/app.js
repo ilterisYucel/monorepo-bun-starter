@@ -3,6 +3,7 @@
  * Replace `sim` with the EMS backend API (getState / command / operate / resolveFault / confirmManual).
  */
 import { SITE_TOPOLOGY as TOPO } from '../src/topology.js';
+import { unitPcsText, pcsLabel, trText } from '../src/topology.js';
 import { PROJECTS, activateTopology, SOURCE_TYPES, sourceLayout, plantLayout, COLLECTOR_LIMIT_MW } from '../src/projects.js';
 import { createPlant } from './plant.js';
 import { createLivePlant } from '../src/adapter/live-plant.js';
@@ -97,7 +98,7 @@ function srcForId(id) {
   if (/^nm\d+_auxTxt$/.test(id)) return RS.nomap('AUX panel network analyzer (400 V)', 'active power');
   if ((m = /^nm\d+_fd([AB])txt$/.exec(id))) return RS.nomap(`${TOPO.feeders[m[1]].cell} protection relay`, 'feeder active power');
   if ((m = /^nm\d+_(H\d\d)I$/.exec(id))) return RS.nomap(`${m[1]} protection relay · CT`, 'phase current');
-  const un = +($('bxSvg')?.dataset.key ?? 'u0').slice(1);
+  const un = parseInt(($('bxSvg')?.dataset.key ?? 'u0').slice(1), 10);
   if ((m = /^bx-r(\d)-(\d)t([1-4])$/.exec(id))) { const b = ['A', 'B'][+m[1]], r = +m[2] + 1; return RS.rack(un, b, r, { 1: 'rack.soc', 2: 'rack.v', 3: 'rack.i', 4: 'rack.tMax' }[m[3]]); }
   if ((m = /^bx-(dcv|dci|pv|cbt|imd)(\d)$/.exec(id))) { const b = ['A', 'B'][+m[2]]; return { dcv: B(un, b, 'bank.vdc'), dci: B(un, b, 'bank.idc'), pv: Pc(un, b, 'pcs.p'), cbt: Pc(un, b, 'pcs.dcCB'), imd: RS.aux('IMD', `IMD-${un}${b}`, 'imd.insulation_resistance') }[m[1]]; }
   const n0 = A.plant.stations[A.k].sim.unitNumbers()[0], poiDev = A.plant.layout.collector ? `${A.plant.layout.collector} Q02 metering · energy meter` : 'H03 metering · energy meter';
@@ -216,6 +217,8 @@ function renderTop(s) {
 }
 
 /* ════════ compact status (sticky header) ════════ */
+/** Highest Σ PCS power an operator can enter: installed PCS power, never above the licensed connection power. */
+const maxSp = () => (LIVE ? Math.min(A.plant.P.connMW, A.plant.layout.bessMW) : 31);
 function renderTopStat(s) {
   const sum = sim.summary(), P = s.program, mode = s.site.status !== 'Ready' ? s.site.status : !P ? 'Standby' : P.phase === 'rest' ? 'Rest' : P.dir === 'chg' ? 'Charging' : 'Discharging';
   const act = s.faults.filter(x => x.state === 'active');
@@ -300,10 +303,10 @@ function renderDetail(s) {
   const tsv = t => (t > L.tempMax ? 'alarm' : t < L.tempMin ? 'cold' : '');
   setHTML($('detail'), `
     <div class="dh"><h3>BESS#${u.n}${(() => { const pm = /^u\d+:(\w+)(?::(\w))?/.exec(tg); return pm ? ` · ${PART_TXT[pm[1]] ?? pm[1]}${pm[2] ? ' ' + pm[2] : ''}` : ''; })()}</h3>${tag(st.sev, st.text)}${detBtn(/^u\d+/.test(tg) ? tg : 'u' + u.n)}</div>
-    <p class="dsub">Feeder ${u.feeder} · position ${u.row + 1} · ${TOPO.unit.container} ${f(TOPO.unit.containerMWh, 3)} MWh · 2 × ${TOPO.unit.pcsKVA} kVA PCS · TR ${TOPO.unit.trKVA} kVA ${TOPO.unit.trRatio}</p>
+    <p class="dsub">Feeder ${u.feeder} · position ${u.row + 1} · ${TOPO.unit.container} ${f(TOPO.unit.containerMWh, 3)} MWh · ${unitPcsText(TOPO.unit)} · TR ${trText(TOPO.unit)} ${TOPO.unit.trRatio}</p>
     <div><div class="fh"><h4>RMU positions</h4><button type="button" class="btn sm" data-dlg="U${u.n}" ${gated('rmu:' + u.n)}>${icon('breaker', { size: 16 })}Operate MV Cell</button></div><div class="mgate-row">${gate.html('rmu:' + u.n, `BESS#${u.n} RMU`)}</div><div class="pos">${pos('H01', 'LBS', u.rmu.H01)}${pos('H02', 'CB', u.rmu.H02, true)}${pos('H03', 'LBS', u.rmu.H03)}<div class="${u.rmu.es ? 'earth' : ''}"><small>ES · Earth</small><b>${u.rmu.es ? 'Closed' : 'Open'}</b></div></div></div>
-    <div><h4>PCS · 1725 kVA</h4><table class="dt"><thead><tr><th></th><th>State</th><th>P MW</th><th>AC V</th><th>IGBT °C</th></tr></thead><tbody>
-      ${u.pcs.map(p => `<tr><td>PCS-${u.n}${p.id}</td>${td(rv(p.limited && isRun(p) ? 'Limited 50 %' : (PCS_TEXT[p.state] ?? '—').charAt(0) + (PCS_TEXT[p.state] ?? '').slice(1).toLowerCase(), RS.pcs(u.n, p.id, 'pcs.state')), p.state === 'fault' ? 'alarm' : p.limited && isRun(p) ? 'warn' : '')}<td>${rv(isRun(p) ? (p.state === 'chg' ? '−' : '') + f(p.pMW, 2) : '0.00', RS.pcs(u.n, p.id, 'pcs.p'))}</td><td>${rv(f(p.vac, 0), RS.pcs(u.n, p.id, 'pcs.vac'))}</td>${td(rv(f(p.igbtC, 0), RS.pcs(u.n, p.id, 'pcs.igbt')), p.igbtC >= 80 ? 'alarm' : '')}</tr>`).join('')}
+    <div><h4>${TOPO.unit.pcsName}</h4><table class="dt"><thead><tr><th></th><th>State</th><th>P MW</th><th>AC V</th><th>${TOPO.unit.pcsPerUnit === 1 ? 'Module' : 'IGBT'} °C</th></tr></thead><tbody>
+      ${u.pcs.map(p => `<tr><td>${pcsLabel(TOPO.unit, u.n, p.id)}</td>${td(rv(p.limited && isRun(p) ? 'Limited 50 %' : (PCS_TEXT[p.state] ?? '—').charAt(0) + (PCS_TEXT[p.state] ?? '').slice(1).toLowerCase(), RS.pcs(u.n, p.id, 'pcs.state')), p.state === 'fault' ? 'alarm' : p.limited && isRun(p) ? 'warn' : '')}<td>${rv(isRun(p) ? (p.state === 'chg' ? '−' : '') + f(Math.abs(p.pMW), 2) : '0.00', RS.pcs(u.n, p.id, 'pcs.p'))}</td><td>${rv(f(p.vac, 0), RS.pcs(u.n, p.id, 'pcs.vac'))}</td>${td(rv(f(p.igbtC, 0), RS.pcs(u.n, p.id, 'pcs.igbt')), p.igbtC >= 80 ? 'alarm' : '')}</tr>`).join('')}
     </tbody></table></div>
     <div><h4>Battery sections · Flex BSC</h4><table class="dt"><thead><tr><th></th><th>Bank A</th><th>Bank B</th></tr></thead><tbody>
       ${row('BSC state (30036)', b => b.bscStateText, b => (b.bscState !== 3 ? 'warn' : ''), bs('bank.state'))}
@@ -365,7 +368,7 @@ function branchModel(dir = 'dis') {
     const ss = k === A.k ? sim.getState() : st.sim.getState(), elig = new Set(st.sim.eligibleGroups());
     return { k, st, name: ss.stationName ?? st.topo.station.name, feeders: Object.entries(st.topo.feeders).map(([f, fd]) => {
       const units = fd.units.map(n => ss.units.find(u => u.n === n)).filter(Boolean).map(u => ({ u, n: u.n, ok: elig.has(u.n),
-        pcs: u.pcs.map((p, i) => ({ id: `PCS-${u.n}${p.id}`, ready: PCS_READY(u, i), cap: Math.min(PMAX * (p.limited ? 0.5 : 1), dir === 'chg' ? u.banks[i].chgLimit : u.banks[i].disLimit), soc: u.banks[i].soc, mwh: u.banks[i].cap })) }));
+        pcs: u.pcs.map((p, i) => ({ id: pcsLabel(TOPO.unit, u.n, p.id), ready: PCS_READY(u, i), cap: Math.min(PMAX * (p.limited ? 0.5 : 1), dir === 'chg' ? u.banks[i].chgLimit : u.banks[i].disLimit), soc: u.banks[i].soc, mwh: u.banks[i].cap })) }));
       return { key: `${k}:${f}`, f, cell: fd.cell, units };
     }) };
   });
@@ -424,7 +427,7 @@ function rqHtml(F, sp) {
   const r = rqCalc(F, sp);
   return `<div class="rqbox"><div><b>Reactive power</b>
     <table class="dt"><tbody><tr><td class="txt">Per PCS · requested</td><td>P ${f(r.pE, 3)} MW · Q ${r.qTxt(r.qE)} MVAr · S ${f(r.sE, 3)} MVA</td></tr>
-      <tr><td class="txt">Per PCS · applied (S05 ${['proportional', 'P first', 'Q first'][F.prio]})</td><td class="${r.over ? 'sev-warn' : ''}">P ${f(r.pA, 3)} MW · Q ${r.qTxt(r.qA)} MVAr · S ${f(r.sA, 3)} / 1.725 MVA${r.over ? ' · limited' : ''}</td></tr>
+      <tr><td class="txt">Per PCS · applied (S05 ${['proportional', 'P first', 'Q first'][F.prio]})</td><td class="${r.over ? 'sev-warn' : ''}">P ${f(r.pA, 3)} MW · Q ${r.qTxt(r.qA)} MVAr · S ${f(r.sA, 3)} / ${TOPO.unit.pcsMaxMW} MVA${r.over ? ' · limited' : ''}</td></tr>
       <tr><td class="txt">PCS write (ref. map)</td><td>${F.rq === 'q' ? `S04 = 0 · S07 = ${f(r.qE * 1000, 0)} kVar` : `S04 = 1 · S08 = ${(F.pfSide === 'lag' ? 1 : -1) * Math.round(F.pf * 1000)}`} · S05 = ${F.prio}${F.ramp !== '' ? ` · S11 = ${F.ramp}` : ''}</td></tr>
       <tr><td class="txt">Σ at the PCS (${r.N} PCS)</td><td>P ${f(r.pA * r.N, 2)} MW · Q ${r.qTxt(r.qA * r.N)} MVAr · <b>S ${f(r.sTot, 2)} MVA</b> · PF ${f(r.sTot ? r.pA * r.N / r.sTot : 1, 3)}</td></tr>
       <tr><td class="txt">TEİAŞ P–Q (BU Art. 11, Şekil 6)</td><td class="${r.teiasOk ? '' : 'sev-alarm'}">P ${f(r.Ppu, 2)} pu · Q ${f(r.Qpu, 2)} pu of ${r.PN} MW · ${r.teiasOk ? 'inside' : 'OUTSIDE'} the capability area</td></tr></tbody></table>
@@ -475,7 +478,7 @@ function buildForm() {
     <div class="fs"><h4>2 · Direction and power</h4>
       <div class="params">
         <div class="fld"><span>Direction</span><div class="seg" role="group" aria-label="Direction"><button type="button" data-dir="chg" aria-pressed="${F.dir === 'chg'}">${icon('chg', { size: 15 })}Charge</button><button type="button" data-dir="dis" aria-pressed="${F.dir === 'dis'}">${icon('dis', { size: 15 })}Discharge</button></div></div>
-        <label class="fld"><span>Total active power · Σ PCS (MW)</span><span class="inl"><input id="fSp" type="number" min="0" step="0.5" value="${F.sp}"><input id="fSpR" type="range" min="0" max="31" step="0.5" value="${F.sp}" aria-label="Active power"></span><small id="fAvail"></small></label>
+        <label class="fld"><span>Total active power · Σ PCS (MW)</span><span class="inl"><input id="fSp" type="number" min="0" step="0.5" value="${F.sp}"><input id="fSpR" type="range" min="0" max="${maxSp()}" step="0.5" value="${F.sp}" aria-label="Active power"></span><small id="fAvail"></small></label>
         <div class="fld"><span>Start</span><div class="seg" role="group" aria-label="Start"><button type="button" data-start="now" aria-pressed="${F.start === 'now'}">Now</button><button type="button" data-start="at" aria-pressed="${F.start === 'at'}">Scheduled</button></div>
           ${F.start === 'at' ? `<span class="inl"><select id="fStDay" aria-label="Start day"><option value="0" ${F.stDay === 0 ? 'selected' : ''}>Today</option><option value="1" ${F.stDay === 1 ? 'selected' : ''}>Tomorrow</option><option value="2" ${F.stDay === 2 ? 'selected' : ''}>D+2</option></select><input id="fStT" type="time" value="${F.stT}" aria-label="Start time"></span><small>Site clock · permissives are checked again at the start time</small>` : ''}</div>
         <div class="fld"><span>Stop when</span><div class="seg" role="group" aria-label="Stop condition"><button type="button" data-stopm="soc" aria-pressed="${F.stop === 'soc'}">Target SOC</button><button type="button" data-stopm="time" aria-pressed="${F.stop === 'time'}">End time</button><button type="button" data-stopm="energy" aria-pressed="${F.stop === 'energy'}">Energy</button></div>
@@ -631,7 +634,7 @@ function updateForm(s) {
     const tgt = F.target === '' ? (F.dir === 'chg' ? L.socMax : L.socMin) : +F.target;
     const rows = model.flatMap(S => S.feeders.map(Fd => { const ps = sp.pcs.filter(p => p.f === Fd.key); const xr = X.rows.filter(r => r.f === Fd.key), a0 = xr.reduce((a, r) => a + r.soc, 0) / (xr.length || 1), a1 = xr.reduce((a, r) => a + r.after, 0) / (xr.length || 1);
       return ps.length ? `<tr><td class="txt"><b>${Fd.cell} · Feeder ${Fd.f}</b>${model.length > 1 ? `<small>${esc(S.name.replace('BESS MV STATION', 'St.'))}</small>` : ''}</td><td class="txt">BESS#${[...new Set(ps.map(p => p.n))].join(', #')}</td><td>${ps.length}</td><td>${f(sp.each, 3)}</td><td><b>${f(sp.each * ps.length, 2)}</b></td><td>${f(a0)} → <b>${f(a1)}</b> %</td></tr>` : ''; })).join('');
-    $('fDispatch').innerHTML = sp.pcs.length ? `<b>${f(F.sp, 2)} MW ÷ ${sp.pcs.length} PCS = ${f(sp.each, 3)} MW per PCS</b> (S06 ${F.dir === 'chg' ? '−' : ''}${f(sp.each * 1000, 0)} kW each).${sp.capped.length ? ` <span class="c-warn">${sp.capped.length} PCS limited by the BSC ${F.dir === 'chg' ? 'charge' : 'discharge'} limit – their remainder is shared by the others in the same station.</span>` : ''}
+    $('fDispatch').innerHTML = sp.pcs.length ? `<b>${f(F.sp, 2)} MW ÷ ${sp.pcs.length} PCS = ${f(sp.each, 3)} MW per PCS</b> (${TOPO.unit.pcsType === 'pe-bci' ? `BCI 77 P Ref ${F.dir === 'chg' ? '+' : '−'}${f(sp.each / TOPO.unit.pcsMaxMW * 100, 1)} %` : 'S06'} ${F.dir === 'chg' ? '−' : ''}${f(sp.each * 1000, 0)} kW each).${sp.capped.length ? ` <span class="c-warn">${sp.capped.length} PCS limited by the BSC ${F.dir === 'chg' ? 'charge' : 'discharge'} limit – their remainder is shared by the others in the same station.</span>` : ''}
       <div class="tblwrap"><table class="dt brsplit"><thead><tr><th class="tl">Branch</th><th class="tl">Groups</th><th>PCS</th><th>MW / PCS</th><th>Branch MW</th><th>SOC now → after</th></tr></thead><tbody>${rows}<tr class="sum"><td>Total</td><td></td><td>${sp.pcs.length}</td><td></td><td><b>${f(F.sp, 2)}</b></td><td>${f(X.now)} → <b>${f(X.after)}</b> %</td></tr></tbody></table></div>
       ${rqHtml(F, sp)}
       <small>Σ PCS basis: the setpoint is written to the PCS as is; losses and AUX are not added (the H03 / POI reading is lower in discharge and higher in charge by the losses + AUX).</small>` : 'Select at least one branch with an available PCS.';
@@ -1254,7 +1257,7 @@ document.addEventListener('input', e => { if (e.target.id === 'logQ') { ui.logQ 
 document.addEventListener('input', e => {
   const T = e.target, F = ui.form;
   const num = v => parseFloat(String(v).replace(',', '.'));
-  if (T.id === 'fSp' || T.id === 'fSpR') { const v = num(T.value); if (!Number.isNaN(v)) { F.sp = Math.max(0, Math.min(31, v)); (T.id === 'fSp' ? $('fSpR') : $('fSp')).value = F.sp; F.confirm = false; } }
+  if (T.id === 'fSp' || T.id === 'fSpR') { const v = num(T.value); if (!Number.isNaN(v)) { F.sp = Math.max(0, Math.min(maxSp(), v)); (T.id === 'fSp' ? $('fSpR') : $('fSp')).value = F.sp; F.confirm = false; } }
   if (T.id === 'fTgt') { F.target = T.value === '' ? '' : Math.max(L.socMin, Math.min(L.socMax, num(T.value))); F.confirm = false; }
   if (T.id === 'fCalT') F.calTime = T.value;
   if (T.id === 'fStT') { F.stT = T.value; F.confirm = false; }

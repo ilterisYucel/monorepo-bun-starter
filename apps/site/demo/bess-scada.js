@@ -4,7 +4,7 @@
  *   4 HVAC sections (2 × MC90 per 4 racks) · BSC-A / BSC-B (galvanically separate systems) · control panel · FSS.
  * Built once per container; update() only changes text, classes and fills so the flow animation runs smoothly.
  */
-import { SITE_TOPOLOGY as TOPO } from '../src/topology.js';
+import { SITE_TOPOLOGY as TOPO, pcsLabel, trText } from '../src/topology.js';
 import { PCS_TEXT } from '../src/mimic.js';
 
 const UN = TOPO.unit, L = TOPO.limits, NS = 'http://www.w3.org/2000/svg';
@@ -28,6 +28,27 @@ function swSym(id, x, y1, y2, kind) {
 }
 const fuse = (x, y) => `<rect class="bx-fuse" x="${x - 4}" y="${y}" width="8" height="20" rx="1"/><line class="bx-c" x1="${x}" y1="${y - 2}" x2="${x}" y2="${y + 22}"/>`;
 
+/** Identity of a drawing: container + PCS type (the drawing is rebuilt when the station topology changes the PCS type). */
+export const bessKey = n => `u${n}${UN.pcsPerUnit === 1 ? ':pe' : ''}`;
+
+/** PE PCSK 4390: two-winding TR → one 690 V feeder → one PCS with two DC inputs (DC1 → BUS#1, DC2 → BUS#2). */
+const PEB = { x: 520, w: 360, y: 92, h: 88, dcY: 152 };
+function peHead(n) {
+  const B = PEB, cxm = 700, inner = i => (i ? B.x + B.w : B.x);
+  let h = `<line id="bx-hv" class="bx-cond" x1="${cxm}" y1="0" x2="${cxm}" y2="12"/><circle id="bx-tr0" class="bx-trc" cx="${cxm}" cy="26" r="14"/><circle id="bx-tr1" class="bx-trc" cx="${cxm}" cy="46" r="14"/>`;
+  h += `<text class="bx-t9" x="724" y="22">TR ${trText(UN)} · ${UN.trRatio} · ${UN.trVector}</text><text class="bx-t8" x="724" y="34">from RMU H02 · 34.5 kV</text>`;
+  h += `<line id="bx-lv0" class="bx-cond" x1="${cxm}" y1="60" x2="${cxm}" y2="${B.y}"/><text class="bx-t8" x="${cxm + 10}" y="80">${UN.lvLabel}</text><path id="bx-flac" class="bx-fl" d="M${cxm} ${B.y}V60"/>`;
+  h += `<g id="bx-pcs0" class="bx-pcs" data-dnav="u${n}:pcs:A" role="button" tabindex="0"><rect class="bx-pbox" x="${B.x}" y="${B.y}" width="${B.w}" height="${B.h}" rx="3"/>
+    <rect class="bx-isym" x="${cxm - 22}" y="${B.y + 34}" width="44" height="44"/><line class="bx-isym" x1="${cxm - 22}" y1="${B.y + 78}" x2="${cxm + 22}" y2="${B.y + 34}"/>
+    <text class="bx-t8" x="${cxm - 14}" y="${B.y + 72}" transform="translate(16 -2)">=</text><text class="bx-t8" x="${cxm - 14}" y="${B.y + 48}">~</text>
+    <text class="bx-t10b" x="${B.x + 10}" y="${B.y + 16}">${pcsLabel(UN, n)} · ${UN.pcsName}</text><text class="bx-tvm" x="${B.x + B.w - 10}" y="${B.y + 16}" text-anchor="end">${UN.pcsDcV.join('–')} V DC</text>
+    <text class="bx-st" id="bx-ps0" x="${B.x + 10}" y="${B.y + 31}"></text><text class="bx-tv" id="bx-pv0" x="${B.x + B.w - 10}" y="${B.y + 31}" text-anchor="end"></text></g>`;
+  [0, 1].forEach(i => { const tx = i ? B.x + B.w - 10 : B.x + 10, an = i ? 'end' : 'start';
+    h += `<text class="bx-t8" x="${tx}" y="${B.dcY - 8}" text-anchor="${an}">DC input ${i + 1}</text><text class="bx-tv" id="bx-pdc${i}" x="${tx}" y="${B.dcY + 5}" text-anchor="${an}"></text><text class="bx-tvm" id="bx-pdcv${i}" x="${tx}" y="${B.dcY + 18}" text-anchor="${an}"></text>`;
+    h += `<path class="bx-cond" id="bx-dc${i}" d="M${inner(i)} ${B.dcY}H${pcsX(i)}V198"/>`; });
+  return h;
+}
+
 export function buildBessSvg(svg, u, opts = {}) {
   const E = !!opts.electrical;   // PMS Electrical system page: no HVAC sections / panels (shown in Thermal management and Safety systems)
   svg.setAttribute('viewBox', `0 0 ${W} ${E ? H - 108 : H}`);
@@ -36,19 +57,21 @@ export function buildBessSvg(svg, u, opts = {}) {
   // container outline + galvanic separation
   h += `<rect class="bx-ctr" x="30" y="188" width="${W - 60}" height="${H - 198}" rx="6"/><text class="bx-t8" x="${W - 42}" y="204" text-anchor="end">GD-ESS 40 ft · ${UN.containerMWh * 1000} kWh · 16 × ${UN.rackKWh} kWh</text>`;
   h += `<line class="bx-sep" x1="700" y1="212" x2="700" y2="${H - 14}"/><text class="bx-t8 bx-sept" transform="translate(712 ${H - 120}) rotate(-90)">GALVANIC SEPARATION</text>`;
+  const pe = UN.pcsPerUnit === 1;
+  if (pe) h += peHead(n);
   // transformer (three-winding, one LV winding per PCS)
-  h += `<line id="bx-hv" class="bx-cond" x1="704" y1="0" x2="704" y2="26"/><circle id="bx-tr0" class="bx-trc" cx="704" cy="40" r="15"/><circle id="bx-tr1" class="bx-trc" cx="690" cy="64" r="14"/><circle id="bx-tr2" class="bx-trc" cx="718" cy="64" r="14"/>`;
-  h += `<text class="bx-t9" x="726" y="22">TR ${UN.trKVA} kVA · ${UN.trRatio} · ${UN.trVector}</text><text class="bx-t8" x="726" y="34">from RMU H02 · 34.5 kV</text>`;
+  else h += `<line id="bx-hv" class="bx-cond" x1="704" y1="0" x2="704" y2="26"/><circle id="bx-tr0" class="bx-trc" cx="704" cy="40" r="15"/><circle id="bx-tr1" class="bx-trc" cx="690" cy="64" r="14"/><circle id="bx-tr2" class="bx-trc" cx="718" cy="64" r="14"/>`;
+  if (!pe) h += `<text class="bx-t9" x="726" y="22">TR ${UN.trKVA} kVA · ${UN.trRatio} · ${UN.trVector}</text><text class="bx-t8" x="726" y="34">from RMU H02 · 34.5 kV</text>`;
   [0, 1].forEach(i => {
     const px = pcsX(i), lx = i ? 732 : 676, k = UN.banks[i];
-    h += `<path id="bx-lv${i}" class="bx-cond" d="M${lx} 64H${px}V110"/><text class="bx-t8" x="${px + 8}" y="${i ? 60 : 60}">${UN.lvLabel}</text>`;
+    if (!pe) h += `<path id="bx-lv${i}" class="bx-cond" d="M${lx} 64H${px}V110"/><text class="bx-t8" x="${px + 8}" y="${i ? 60 : 60}">${UN.lvLabel}</text>`;
     // PCS
-    h += `<g id="bx-pcs${i}" class="bx-pcs" data-dnav="u${n}:pcs:${k}" role="button" tabindex="0"><rect class="bx-pbox" x="${px - 86}" y="110" width="172" height="60" rx="3"/>
+    if (!pe) h += `<g id="bx-pcs${i}" class="bx-pcs" data-dnav="u${n}:pcs:${k}" role="button" tabindex="0"><rect class="bx-pbox" x="${px - 86}" y="110" width="172" height="60" rx="3"/>
       <rect class="bx-isym" x="${px - 78}" y="118" width="40" height="40"/><line class="bx-isym" x1="${px - 78}" y1="158" x2="${px - 38}" y2="118"/>
       <text class="bx-t8" x="${px - 70}" y="131">=</text><text class="bx-t8" x="${px - 50}" y="153">~</text>
       <text class="bx-t10b" x="${px - 30}" y="126">PCS-${n}${k}</text><text class="bx-st" id="bx-ps${i}" x="${px - 30}" y="141"></text><text class="bx-tv" id="bx-pv${i}" x="${px - 30}" y="156"></text><text class="bx-tvm" id="bx-pr${i}" x="${px - 30}" y="167">${UN.pcsKVA} kVA</text></g>`;
     // DC CB
-    h += `<line class="bx-cond" id="bx-dc${i}" x1="${px}" y1="170" x2="${px}" y2="198"/>${swSym('bx-cb' + i, px, 204, 236, 'cb')}<line class="bx-cond" id="bx-dd${i}" x1="${px}" y1="242" x2="${px}" y2="${BUSY}"/>`;
+    h += `${pe ? '' : `<line class="bx-cond" id="bx-dc${i}" x1="${px}" y1="170" x2="${px}" y2="198"/>`}${swSym('bx-cb' + i, px, 204, 236, 'cb')}<line class="bx-cond" id="bx-dd${i}" x1="${px}" y1="242" x2="${px}" y2="${BUSY}"/>`;
     h += `<text class="bx-t8" x="${px - 14}" y="214" text-anchor="end">DC CB · ${UN.bus.dcCB}</text><text class="bx-st" id="bx-cbt${i}" x="${px - 14}" y="227" text-anchor="end"></text>`;
     h += `<text class="bx-tv" id="bx-dcv${i}" x="${px + 14}" y="222"></text><text class="bx-tvm" id="bx-dci${i}" x="${px + 14}" y="235"></text>`;
     // bus + IMD
@@ -56,7 +79,7 @@ export function buildBessSvg(svg, u, opts = {}) {
     h += `<text class="bx-t10b" x="${X0[i] + 8}" y="${BUSY - 9}">DC BUS#${i + 1} · ${UN.bus.ratingA} A · BSC-${n}${k}</text>`;
     h += `<line class="bx-c" x1="${X0[i] + 570}" y1="${BUSY}" x2="${X0[i] + 570}" y2="${BUSY - 22}"/><rect class="bx-imd" x="${X0[i] + 538}" y="${BUSY - 44}" width="64" height="22" rx="11"/><text class="bx-t8" x="${X0[i] + 570}" y="${BUSY - 35}" text-anchor="middle">IMD</text><text class="bx-tv" id="bx-imd${i}" x="${X0[i] + 570}" y="${BUSY - 25}" text-anchor="middle" style="font-size:8px"></text>`;
     // flow along the bus towards the PCS and up
-    h += `<path id="bx-fa${i}" class="bx-fl" d="M${X0[i] + 10} ${BUSY}H${px}V170"/><path id="bx-fb${i}" class="bx-fl" d="M${X0[i] + 598} ${BUSY}H${px}"/>`;
+    h += `<path id="bx-fa${i}" class="bx-fl" d="M${X0[i] + 10} ${BUSY}H${px}V${pe ? `${PEB.dcY}H${i ? PEB.x + PEB.w : PEB.x}` : 170}"/><path id="bx-fb${i}" class="bx-fl" d="M${X0[i] + 598} ${BUSY}H${px}"/>`;
     // racks
     for (let r = 0; r < UN.racksPerBank; r++) {
       const x = cx(i, r), no = i * UN.racksPerBank + r + 1, id = `bx-r${i}-${r}`;
@@ -93,7 +116,7 @@ export function buildBessSvg(svg, u, opts = {}) {
   h += `<g class="bx-panel" id="bx-fssg" data-dnav="u${n}:fss" role="button" tabindex="0"><rect class="bx-box" id="bx-fssb" x="${X0[1] + 310}" y="730" width="292" height="46" rx="3"/><text class="bx-t10b" x="${X0[1] + 320}" y="746">FSS · ${TOPO.unit.fss.panel}</text><text class="bx-st" id="bx-fss" x="${X0[1] + 320}" y="761"></text><text class="bx-tvm" id="bx-fss2" x="${X0[1] + 320}" y="772"></text></g>`;
   }
   svg.innerHTML = h;
-  svg.dataset.key = 'u' + n;
+  svg.dataset.key = bessKey(n);
 }
 
 export function updateBessSvg(svg, u, s, sel) {
@@ -104,11 +127,22 @@ export function updateBessSvg(svg, u, s, sel) {
   const live = u.trLive;
   ['bx-hv', 'bx-lv0', 'bx-lv1'].forEach(k => C(k, 'bx-cond' + (live ? ' on' : '')));
   ['bx-tr0', 'bx-tr1', 'bx-tr2'].forEach(k => C(k, 'bx-trc' + (live ? ' on' : '')));
+  const pe = UN.pcsPerUnit === 1;
+  if (pe) {
+    const p = u.pcs[0] ?? {}, run = isRun(p);
+    C('bx-pcs0', `bx-pcs ${p.state ?? ''}`);
+    T('bx-ps0', p.state === 'stby' && p.stateText ? p.stateText.toUpperCase() : PCS_TEXT[p.state] ?? '—');
+    T('bx-pv0', `${f(Math.abs(p.pMW ?? NaN) * 1000, 0)} kW · ${f((p.q ?? NaN) * 1000, 0)} kVar · ${f(p.vac, 0)} V`);
+    C('bx-flac', 'bx-fl' + (run && live ? ' on ' + p.state : ''));
+    [0, 1].forEach(i => { const x = p.bus?.[i] ?? {}; T('bx-pdc' + i, `${f(Math.abs(x.pKw ?? NaN), 0)} kW`); T('bx-pdcv' + i, `${f(x.vBus, 0)} V · ${f(Math.abs(x.iA ?? NaN), 0)} A`); });
+  }
   u.banks.forEach((b, i) => {
-    const p = u.pcs[i] ?? {}, run = isRun(p), dir = p.state === 'dis' ? 'dis' : p.state === 'chg' ? 'chg' : '';
-    C('bx-pcs' + i, `bx-pcs ${p.state}${p.limited && run ? ' lim' : ''}`);
-    T('bx-ps' + i, p.limited && run ? 'LIMITED 50 %' : PCS_TEXT[p.state]);
-    T('bx-pv' + i, '');
+    const p = u.pcs[pe ? 0 : i] ?? {}, run = isRun(p), dir = p.state === 'dis' ? 'dis' : p.state === 'chg' ? 'chg' : '';
+    if (!pe) {
+      C('bx-pcs' + i, `bx-pcs ${p.state}${p.limited && run ? ' lim' : ''}`);
+      T('bx-ps' + i, p.limited && run ? 'LIMITED 50 %' : PCS_TEXT[p.state]);
+      T('bx-pv' + i, '');
+    }
     const cbc = (b.dcb ? b.dcb === 'closed' : b.online > 0) && p.state !== 'fault';
     C('bx-cb' + i, 'bx-sw ' + (cbc ? 'closed' : 'open'));
     T('bx-cbt' + i, cbc ? 'CLOSED' : 'OPEN'); C('bx-cbt' + i, 'bx-st ' + (cbc ? '' : 'warn'));

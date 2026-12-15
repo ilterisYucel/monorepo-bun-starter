@@ -10,7 +10,7 @@ import { resolveFieldId } from "./field.js";
 import { buildStationTopologies } from "./topology.js";
 import { executeCommand } from "./commands.js";
 import { ackAlarm, resolveAlarm } from "./alarms.js";
-import { plantLayout } from "../projects.js";
+import { liveLayout, plantLayout } from "../projects.js";
 import { SITE_TOPOLOGY } from "../topology.js";
 
 const POLL_MS = 2_000;
@@ -131,7 +131,7 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
       });
       if (!merged.units.length) merged.units = base.units;
       // Görünümlerin beklediği alt nesneler (veri yoksa boş).
-      merged.station = { es: {}, iA: {}, ...(merged.station ?? {}) };
+      merged.station = { iA: {}, ...(merged.station ?? {}), es: earthedCells(merged.station?.es) };
       merged.meter = { iA: [], ...(merged.meter ?? {}) };
       const now = new Date();
       const p2 = (v) => String(v).padStart(2, "0");
@@ -188,11 +188,9 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
         status: derived.ready ? "Ready" : "unknown",
         soc: socs.length ? socs.reduce((a, b) => a + b, 0) / socs.length : 0,
         soh: 0,
-        eNow: 0,
-        eDis: 0,
-        eChg: 0,
-        avD: derived.availableDischargeMW ?? 0,
-        avC: derived.availableChargeMW ?? 0,
+        ...storedEnergy(banks, SITE_TOPOLOGY.limits),
+        avD: capPoi(derived.availableDischargeMW, project.connMW),
+        avC: capPoi(derived.availableChargeMW, project.connMW),
         n: units.length,
         first: units[0]?.n ?? 0,
         last: units[units.length - 1]?.n ?? 0,
@@ -290,7 +288,7 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
     },
     availableMW: (_scope, dir) => availableFor(stationRef.state, dir),
     availablePoiMW(_scope, dir) {
-      return availableFor(stationRef.state, dir);
+      return capPoi(availableFor(stationRef.state, dir), project.connMW);
     },
     eligibleGroups: () => {
       const resting = new Set(
@@ -338,6 +336,32 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
   return sim;
 }
 
+/** Sorgu — toprak ayırıcı konumları ("closed"/"open") → görünümlerin beklediği boolean (true = topraklı). */
+export function earthedCells(es) {
+  return Object.fromEntries(Object.entries(es ?? {}).map(([cell, v]) => [cell, v === true || v === "closed"]));
+}
+
+/** Sorgu — POI'de kullanılabilir güç (MW): lisans/bağlantı gücünü aşamaz. */
+export function capPoi(mw, connMW) {
+  const v = mw ?? 0;
+  return connMW > 0 ? Math.min(v, connMW) : v;
+}
+
+/**
+ * Sorgu — bankalarda duran enerji (MWh): şimdiki, SOC alt sınırına kadar
+ * verilebilir, SOC üst sınırına kadar alınabilir. `cap` = banka enerjisi × SOH;
+ * SOC/cap'i bilinmeyen banka toplama girmez.
+ */
+export function storedEnergy(banks, limits) {
+  const known = banks.filter((b) => Number.isFinite(b?.soc) && Number.isFinite(b?.cap));
+  const total = (pct) => known.reduce((a, b) => a + (Math.max(0, pct(b)) / 100) * b.cap, 0);
+  return {
+    eNow: total((b) => b.soc),
+    eDis: total((b) => b.soc - limits.socMin),
+    eChg: total((b) => limits.socMax - b.soc),
+  };
+}
+
 /** Sorgu — rest etmeyen ünitelerin BSC şarj/deşarj limitleri toplamı (MW). */
 function availableFor(state, dir) {
   const resting = new Set((state?.derived?.rest?.units ?? []).map((x) => x.unit));
@@ -367,8 +391,12 @@ function pcsIdFor(unit, index) {
 }
 
 /** Canlı plant — UI'ın plant yüzeyi; poll döngüsü stationRef.state'i tazeler. */
-export function createLivePlant(project, baseTopology, onRefresh) {
-  const cloneTopo = () => JSON.parse(JSON.stringify(baseTopology));
+export function createLivePlant(config, baseTopology, onRefresh) {
+  // Kurulu saha değerleri (lisans gücü, konteyner sayısı) demo istasyon değerlerinin önüne geçer.
+  const project = { ...config, ...(config.live ?? {}) };
+  // Temiz şablon: `baseTopology` aktif görünümdür ve istasyon değişince içeriği değişir.
+  const template = JSON.parse(JSON.stringify(baseTopology));
+  const cloneTopo = () => JSON.parse(JSON.stringify(template));
   const historyRef = { hist: [] };
   const runsRef = { seqs: [], program: null };
   const paramsRef = { restH: 2, restOn: false };
@@ -445,6 +473,7 @@ export function createLivePlant(project, baseTopology, onRefresh) {
         groups:
           (st?.units ?? []).length ||
           (refs[0]?.topo?.units ?? []).length ||
+          project.groups ||
           plant.layout.groupsPerStation,
         connMW: project.connMW ?? 0,
         energy: {
@@ -457,11 +486,10 @@ export function createLivePlant(project, baseTopology, onRefresh) {
           aux: undefined,
         },
         cyc: { rte: null, cur: null, lastChg: null },
-        avD: derived.availableDischargeMW ?? 0,
-        avC: derived.availableChargeMW ?? 0,
-        eDis: energyRef.exp,
-        eChg: energyRef.imp,
-        eNow: 0,
+        // POI'de lisans gücü (connMW) üst sınırdır.
+        avD: capPoi(derived.availableDischargeMW, project.connMW),
+        avC: capPoi(derived.availableChargeMW, project.connMW),
+        ...storedEnergy(allBanks, SITE_TOPOLOGY.limits),
         stations: plant.stations.map((station, k) => {
           const state = station._ref.state ?? {};
           const units = state.units ?? [];
@@ -493,6 +521,7 @@ export function createLivePlant(project, baseTopology, onRefresh) {
     while (refs.length > topos.length) { refs.pop(); sims.pop(); }
     topos.forEach((topo, k) => ensureStation(k, topo));
     plant.stations = refs.map((ref, k) => ({ topo: ref.topo, sim: sims[k], _ref: ref }));
+    plant.layout = liveLayout(project, topos);
   };
 
   // İlk tur + periyodik tazeleme (kademeli bozulma: hata state'i bozmaz).
@@ -504,7 +533,7 @@ export function createLivePlant(project, baseTopology, onRefresh) {
           const fieldTopology = await request(
             `/api/fields/${encodeURIComponent(fieldId)}/topology`,
           );
-          const merged = buildStationTopologies(baseTopology, fieldTopology);
+          const merged = buildStationTopologies({ ...template, powerMW: project.connMW }, fieldTopology);
           if (merged?.length) {
             rebuildStations(merged);
             topologyResolved = true;

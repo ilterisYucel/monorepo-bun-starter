@@ -178,6 +178,11 @@ export async function fetchPcsHistory({ pcsIds, from, to, points = 240 }) {
       "IGBT Temp C1",
       "IGBT Temp A2",
       "Reactor Temperature 1",
+      // PE PCSK 4390: IGBT yerine 4 güç modülünün en yüksek sıcaklığı.
+      "Module 1 Max Temperature",
+      "Module 2 Max Temperature",
+      "Module 3 Max Temperature",
+      "Module 4 Max Temperature",
     ].join(","),
   });
   const data = await request(`/api/unified/telemetry/downsampled?${q}`).catch(() => null);
@@ -206,7 +211,7 @@ export function pcsHistoryFromRows(rows) {
       case "Grid Reactive Power": b.q = value / 1000; break;
       case "Reactor Temperature 1": b.reactor = value; break;
       default:
-        if (/^IGBT Temp [ABC][12]$/.test(row.name)) b.igbts.push(value);
+        if (/^(IGBT Temp [ABC][12]|Module [1-4] Max Temperature)$/.test(row.name)) b.igbts.push(value);
     }
   }
   const out = {};

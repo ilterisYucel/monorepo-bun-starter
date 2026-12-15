@@ -91,6 +91,9 @@ export const SITE_TOPOLOGY = {
       { key: 'light', label: 'Lighting · 5 × 30 W LED', kVA: 0.15, ups: true },
     ],
     dcRangeV: [1000, 1500],
+    pcsType: 'wattox',
+    pcsPerUnit: 2,              // one PCS per DC bus
+    pcsName: 'PCS 1725 kVA',
     pcsAcV: 690,
     pcsKVA: 1725,               // Wattox MPCS-1725-S (confirmed 07.10)
     pcsMaxMW: 1.725,
@@ -124,6 +127,29 @@ export const SITE_TOPOLOGY = {
     calibrationIntervalDays: 30,       // FL-04 periodic
   },
 };
+
+/**
+ * PCS variants of the unit. The template above is the Wattox unit (2 × 1725 kVA, one per DC bus).
+ * 'pe-bci' = one Power Electronics Multi PCSK FP4390K2 + BCI per container with two DC inputs (PMS-02 §0.5).
+ * The transformer of the PE unit is not confirmed yet (trTbc): the template rating (3750 kVA) is kept and marked.
+ */
+export const PCS_VARIANTS = {
+  wattox: {},
+  'pe-bci': {
+    pcsType: 'pe-bci', pcsPerUnit: 1, pcsName: 'PE PCSK 4390 kVA + BCI',
+    pcsKVA: 4390, pcsMaxMW: 4.39, pcsKVA50: 4075,            // 4390 kVA @40 °C, 4075 kVA @50 °C
+    pcsDcV: [976, 1500], pcsModules: 4,
+    trTbc: true, trVector: 'two-winding',                    // one LV winding for the single PCS
+  },
+};
+/** Unit template with the ratings of the given PCS variant. */
+export const unitFor = (unit, type) => ({ ...unit, ...(PCS_VARIANTS[type] ?? {}) });
+/** PCS installed in one container, as text: "2 × PCS 1725 kVA" or "1 × PE PCSK 4390 kVA + BCI (2 DC inputs)". */
+export const unitPcsText = U => `${U.pcsPerUnit} × ${U.pcsName}${U.pcsPerUnit === 1 ? ' (2 DC inputs)' : ''}`;
+/** Display name of a PCS: device id for the single PE PCS, unit + bank letter for Wattox. */
+export const pcsLabel = (U, n, bank) => (U.pcsPerUnit === 1 ? `PCS-${2 * n - 1}` : `PCS-${n}${bank ?? ''}`);
+/** Transformer rating text; marked while the rating of the PE unit is not confirmed. */
+export const trText = U => `${U.trKVA} kVA${U.trTbc ? ' (tbc)' : ''}`;
 
 export function listUnits(topo = SITE_TOPOLOGY) {
   const out = [];
