@@ -4,8 +4,6 @@
 import { request } from "./api.js";
 import { resolveFieldId } from "./field.js";
 
-const INTERVALS = new Set(["5s", "1m", "15m", "1h", "1d"]);
-
 /** Sorgu — zaman damgasını adım sınırına indirger (bucket hizalama). */
 export function bucketTs(timestamp, stepSeconds) {
   const ms = Date.parse(timestamp);
@@ -17,17 +15,18 @@ export function bucketTs(timestamp, stepSeconds) {
  * Sorgu — tek seri geçmişi. `lineage` = `src/tsdb-lineage.js#lineage()` çıktısı:
  * `{ dev: { id, tier, db }, name }`. Hata yutulmaz; çağıran yakalar.
  */
-export async function fetchSeries({ lineage, from, to, interval, points }) {
+export async function fetchSeries({ lineage, from, to, points }) {
   if (!lineage?.dev || !lineage.name) return [];
   if (lineage.dev.tier === "site") {
     const q = new URLSearchParams({
+      deviceIds: lineage.dev.id,
       from,
       to,
-      interval: INTERVALS.has(interval) ? interval : "auto",
-      registers: lineage.name,
+      points: String(points),
+      names: lineage.name,
     });
-    const data = await request(`/api/unified/telemetry/${encodeURIComponent(lineage.dev.id)}?${q}`);
-    return data?.data ?? [];
+    const data = await request(`/api/unified/telemetry/downsampled?${q}`);
+    return ownRows(data?.telemetries, lineage.dev.id);
   }
   const fieldId = await resolveFieldId();
   if (!fieldId) return [];
@@ -36,7 +35,15 @@ export async function fetchSeries({ lineage, from, to, interval, points }) {
   const data = await request(
     `/api/fields/${encodeURIComponent(fieldId)}/telemetry/downsampled?${q}`,
   );
-  return data?.[lineage.dev.db] ?? [];
+  return ownRows(data?.[lineage.dev.db], lineage.dev.id);
+}
+
+/**
+ * Sorgu — yalnız istenen cihazın satırları. Konteyner ucu isme göre döner; aynı isim
+ * birden çok cihazda vardır (BSC-1/BSC-2, HVAC-1…8) ve karışırsa eğri yanlış olur.
+ */
+export function ownRows(rows, deviceId) {
+  return (rows ?? []).filter((row) => row.deviceId === undefined || row.deviceId === deviceId);
 }
 
 

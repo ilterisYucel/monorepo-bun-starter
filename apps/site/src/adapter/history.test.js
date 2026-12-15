@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregatePlantSamples, bucketTs, energyTodayFromContainers, pcsHistoryFromRows } from "./history.js";
+import { aggregatePlantSamples, bucketTs, energyTodayFromContainers, ownRows, pcsHistoryFromRows } from "./history.js";
 import { fieldIdFromPath } from "./field.js";
 
 describe("bucketTs — bucket hizalama (SPEC K8)", () => {
@@ -101,5 +101,13 @@ describe("pcsHistoryFromRows — PCS örnekleri", () => {
     expect(out["PCS-1"]).toHaveLength(1);
     expect(out["PCS-1"][0]).toMatchObject({ p: 0.5, sp: 0.4, q: -0.1, igbt: 31, reactor: 36.8 });
     expect(out["PCS-2"][0].p).toBe(-0.25);
+  });
+});
+
+describe("ownRows — cihaz ayrımı", () => {
+  it("aynı isimli başka cihazın satırını eler", () => {
+    const rows = [{ deviceId: "BSC-1", value: 1 }, { deviceId: "BSC-2", value: 2 }, { value: 3 }];
+    expect(ownRows(rows, "BSC-2").map((r) => r.value)).toEqual([2, 3]);
+    expect(ownRows(undefined, "BSC-2")).toEqual([]);
   });
 });

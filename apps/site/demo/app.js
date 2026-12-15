@@ -150,7 +150,8 @@ const gate = createManualGate({ esc: v => esc(v), onChange: (k, on, what) => { s
 const gated = key => (gate.on(key) ? '' : `disabled title='${GATE_TITLE}'`);
 const devices = createDevicesView({ $, sim, gate });
 const market = createMarketView({ $ });
-const hist = createHistoryView({ $, fmtT: t => `${dmy(t)} ${hhmm(((t % 86400) + 86400) % 86400)}`, project: () => A.plant?.P?.id ?? 'GD' });
+const hist = createHistoryView({ $, fmtT: t => `${dmy(t)} ${hhmm(((t % 86400) + 86400) % 86400)}`, project: () => A.plant?.P?.id ?? 'GD',
+  pcsFam: () => (TOPO.unit.pcsType === 'pe-bci' ? 'pe' : 'pcs'), mvId: () => TOPO.mvDeviceId ?? 'DEMO-MV-1' });
 const home = createHomeView({ $, plants, market, open: pi => { activate(pi, 0); go('plant'); } });
 const plantView = createPlantView({ $ });
 document.querySelector('.pnew-sm .ki').innerHTML = icon('plus', { size: 18 });
