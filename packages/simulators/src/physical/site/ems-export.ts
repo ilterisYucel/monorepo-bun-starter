@@ -34,6 +34,7 @@ const FILE_NAMES: Partial<Record<SiteDevice["type"], (d: SiteDevice) => string>>
   fss: () => "fss-1.json",
   "control-panel-io": () => "control-panel-io-1.json",
   "wattox-pcs": (d) => `pcs-${d.index}.json`,
+  "pe-bci-pcs": (d) => `pcs-${d.index}.json`,
   "demo-mv-station": (d) => `${d.deviceId.toLowerCase()}.json`,
 };
 
@@ -124,7 +125,7 @@ export function exportEmsConfigs(model: SiteModel, repoRoot: string, outDirRel?:
     const fn = FILE_NAMES[d.type]?.(d);
     if (!fn) continue;
     const cfg = emsConfig(d);
-    if (d.type === "wattox-pcs" && d.feeder) cfg["details"] = { gridLink: { deviceId: d.feeder.station, feeder: d.feeder.cell } };
+    if ((d.type === "wattox-pcs" || d.type === "pe-bci-pcs") && d.feeder) cfg["details"] = { gridLink: { deviceId: d.feeder.station, feeder: d.feeder.cell } };
     write(`site/device-configs/${fn}`, JSON.stringify(cfg, null, 2) + "\n");
   }
   // Saha tag'leri (field_id) çağıran tarafından eklenir — exporter saha kimliğini bilmez.
@@ -137,7 +138,7 @@ export function exportEmsConfigs(model: SiteModel, repoRoot: string, outDirRel?:
     const feeders: Record<string, { cell: string; units: number[] }> = {};
     Object.entries(st.feeders).forEach(([cell, units], j) => (feeders[String.fromCharCode(65 + j)] = { cell, units }));
     const units = [...new Set(Object.values(st.feeders).flat())].sort((a, b) => a - b);
-    const pcs = model.devices.filter((d) => d.type === "wattox-pcs" && d.feeder?.station === st.id).map((d) => d.key);
+    const pcs = model.devices.filter((d) => (d.type === "wattox-pcs" || d.type === "pe-bci-pcs") && d.feeder?.station === st.id).map((d) => d.key);
     return { key: `bess${i + 1}`, name: st.name ?? st.id, feeders, units, containers: units.map((u) => `container-${u}`), pcs, mvDeviceId: st.id };
   });
   write("site/topology.json", JSON.stringify({ stations }, null, 2) + "\n");
@@ -150,7 +151,7 @@ function readme(model: SiteModel, outRel: string): string {
   const s = model.spec;
   const net = s.network;
   const rows = model.devices
-    .filter((d) => d.type === "bsc" || d.type === "wattox-pcs" || d.type === "demo-mv-station" || (d.type === "hvac" && d.index === 1))
+    .filter((d) => d.type === "bsc" || d.type === "wattox-pcs" || d.type === "pe-bci-pcs" || d.type === "demo-mv-station" || (d.type === "hvac" && d.index === 1))
     .map((d) => `| ${d.key} | ${d.deviceId} | ${d.type} | ${d.port}${d.bmsPort ? ` (BMS ${d.bmsPort})` : ""}${d.connector ? ` (konnektör ${d.connector.port})` : ""} |`);
   return `# Sim-Lab EMS config'leri — ${s.name}
 

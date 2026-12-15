@@ -521,6 +521,230 @@
           "label": "PCS standby"
         }
       ]
+    },
+    {
+      "name": "pms03_field_charge",
+      "label": "FL-PMS-03: Saha Şarj (BCI)",
+      "description": "DC kesiciler kapalı → BCI hazırlık (84, 77/82 = 0, 76 = 1) → P Ref. BSC'leri BCI yönetir (K-BCI).",
+      "mode": "sequential",
+      "onFailure": "rollback",
+      "steps": [
+        {
+          "system": "container-1",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 1 DC kesici kapat"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 2 DC kesici kapat"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 3 DC kesici kapat"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 4 DC kesici kapat"
+        },
+        {
+          "maneuver": "bci_charge",
+          "label": "BCI hazırlık + şarj"
+        }
+      ],
+      "rollback": [
+        {
+          "maneuver": "bci_stop"
+        }
+      ],
+      "ui": {
+        "inputs": [
+          {
+            "name": "powerKw",
+            "type": "number",
+            "min": 0,
+            "max": 4390,
+            "default": 500,
+            "label": "Güç / PCS (kW)"
+          }
+        ],
+        "timer": true,
+        "hidden": false
+      }
+    },
+    {
+      "name": "pms03_field_discharge",
+      "label": "FL-PMS-03: Saha Deşarj (BCI)",
+      "description": "DC kesiciler kapalı → BCI hazırlık → P Ref (deşarj).",
+      "mode": "sequential",
+      "onFailure": "rollback",
+      "steps": [
+        {
+          "system": "container-1",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 1 DC kesici kapat"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 2 DC kesici kapat"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 3 DC kesici kapat"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 4 DC kesici kapat"
+        },
+        {
+          "maneuver": "bci_discharge",
+          "label": "BCI hazırlık + deşarj"
+        }
+      ],
+      "rollback": [
+        {
+          "maneuver": "bci_stop"
+        }
+      ],
+      "ui": {
+        "inputs": [
+          {
+            "name": "powerKw",
+            "type": "number",
+            "min": 0,
+            "max": 4390,
+            "default": 500,
+            "label": "Güç / PCS (kW)"
+          }
+        ],
+        "timer": true,
+        "hidden": false
+      }
+    },
+    {
+      "name": "pms02_field_stop",
+      "label": "FL-PMS-02: Saha Stop (BCI)",
+      "description": "77/82 = 0 → 76 = 0; BCI Battery Stop Delay sonra BSC kontaktörlerini açar.",
+      "mode": "sequential",
+      "onFailure": "continue",
+      "steps": [
+        {
+          "maneuver": "bci_stop"
+        }
+      ]
+    },
+    {
+      "name": "pms05_emergency_stop",
+      "label": "FL-PMS-05: Acil Durdurma (BCI)",
+      "description": "2501 = 1 → RMU izolasyon.",
+      "mode": "sequential",
+      "onFailure": "continue",
+      "steps": [
+        {
+          "maneuver": "bci_emergency_stop"
+        },
+        {
+          "commands": [
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_open",
+              "label": "H04 feeder AÇ"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_open",
+              "label": "H05 feeder AÇ"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H04_earth_close",
+              "label": "H04 ES KAPAT"
+            },
+            {
+              "deviceTypes": [
+                "demo-mv-station"
+              ],
+              "command": "H05_earth_close",
+              "label": "H05 ES KAPAT"
+            }
+          ],
+          "mode": "sequential",
+          "label": "RMU izolasyon"
+        }
+      ]
+    },
+    {
+      "name": "pms06_calibration",
+      "label": "FL-PMS-06: Kalibrasyon (BCI, 0.05 CP)",
+      "description": "PMS-06: DC kesiciler kapalı → 0.05 CP şarj (≈178 kW/konteyner). Ort. hücre V > 3.342 V olunca 'Kalibrasyon dinlenme' (10 dk), sonra bu operasyonu SOC %97'ye kadar tekrar; balancing = 0 ve ΔV < 18.5 mV olunca FL-PMS-02 Stop.",
+      "mode": "sequential",
+      "onFailure": "rollback",
+      "steps": [
+        {
+          "system": "container-1",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 1 DC kesici kapat"
+        },
+        {
+          "system": "container-2",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 2 DC kesici kapat"
+        },
+        {
+          "system": "container-3",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 3 DC kesici kapat"
+        },
+        {
+          "system": "container-4",
+          "maneuver": "fl_dc_breaker_close",
+          "label": "Konteyner 4 DC kesici kapat"
+        },
+        {
+          "maneuver": "bci_calibration_charge",
+          "label": "0.05 CP şarj"
+        }
+      ],
+      "rollback": [
+        {
+          "maneuver": "bci_stop"
+        }
+      ]
+    },
+    {
+      "name": "pms06_calibration_rest",
+      "label": "FL-PMS-06: Kalibrasyon dinlenme (BCI)",
+      "description": "77 = 0, kontaktörler kapalı — 10 dk dinlenme / dengeleme.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "maneuver": "bci_calibration_rest"
+        }
+      ]
+    },
+    {
+      "name": "pms07_recovery",
+      "label": "FL-PMS-07: Kurtarma (BCI)",
+      "description": "2501 = 0 → 170 → 421/521 → 77/82 = 0. Ardından FL-PMS-03 ile yeniden başlat.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "maneuver": "bci_recovery"
+        }
+      ]
     }
   ]
 }

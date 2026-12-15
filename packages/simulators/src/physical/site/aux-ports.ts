@@ -1,5 +1,4 @@
 import type { DcMeterSimulator } from "../../dc-meter";
-import type { WattoxPcs } from "../models/pcs-wattox";
 import type { PipeSet } from "../link/pipe";
 
 /**
@@ -32,7 +31,7 @@ export class InsulationPort {
   constructor(private readonly pipes: PipeSet) {}
 
   /** Komut — sinyali okur ve PCS'e uygular (idempotent). */
-  apply(pcs: WattoxPcs, container: string, tick: number, faultOverride: boolean): void {
+  apply(pcs: { insulationKohm: number }, container: string, tick: number, faultOverride: boolean): void {
     const alarm = this.pipes.read(AUX_SIGNAL.imdAlarm(container), tick)?.value === true;
     if (alarm && pcs.insulationKohm > 100) pcs.insulationKohm = 60;
     if (!alarm && !faultOverride && pcs.insulationKohm < 3200) pcs.insulationKohm = 3200;

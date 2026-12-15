@@ -145,6 +145,40 @@ function topologyMode() {
   return mode;
 }
 
+/**
+ * PCS_TYPE — saha PCS türü (SPEC SIMULATOR-PE-BCI K-1):
+ *   • wattox (varsayılan): BSC başına 1 Wattox 1725 kW (PCS-1..2n)
+ *   • pe-bci: konteyner başına 1 Power Electronics PCSK 4390 + BCI, 2 DC giriş
+ *     (kimlik PCS-(2c−1); gd-pms-site unitScope kuralıyla uyumlu)
+ * Seçim: `--pcs <tür>` veya `PCS_TYPE` env. Varyant dosyaları değişmez; aktif
+ * kopyalar (sim/site.json, site/params/site-params.json) türe göre yamalanır.
+ */
+const PCS_TYPES = ["wattox", "pe-bci"];
+function pcsType() {
+  const t = argValue("--pcs") ?? process.env.PCS_TYPE ?? "wattox";
+  if (!PCS_TYPES.includes(t)) {
+    console.error(`[test-stack] gecersiz PCS turu: ${t} (${PCS_TYPES.join("|")})`);
+    process.exit(2);
+  }
+  return t;
+}
+
+/** Komut — aktif site.json + site-params.json'u PCS türüne göre yamalar. */
+function applyPcsType(type) {
+  if (type === "wattox") return;
+  const sitePath = resolve(STACK, "sim/site.json");
+  const site = JSON.parse(readFileSync(sitePath, "utf-8"));
+  site.pcs = { type: "pe-bci", perContainer: 1 };
+  writeFileSync(sitePath, JSON.stringify(site, null, 2) + "\n");
+  const paramsPath = resolve(STACK, "site/params/site-params.json");
+  const params = JSON.parse(readFileSync(paramsPath, "utf-8"));
+  for (const st of params.gdPmsSite?.stations ?? []) {
+    st.pcs = (st.pcs ?? []).filter((id) => Number(/PCS-(\d+)/.exec(id)?.[1] ?? 0) % 2 === 1);
+  }
+  writeFileSync(paramsPath, JSON.stringify(params, null, 2) + "\n");
+  console.log(`[test-stack] PCS turu: ${type}`);
+}
+
 /** Komut — seçilen topoloji varyantını aktif dosyalara kopyalar (idempotent). */
 function applyTopologyMode(mode) {
   copyFileSync(
@@ -158,6 +192,7 @@ function applyTopologyMode(mode) {
     resolve(paramsDir, "site-params.json"),
   );
   console.log(`[test-stack] topology modu: ${mode}`);
+  applyPcsType(pcsType());
 }
 
 /** Komut — listelenen konteynerleri sessizce yeniden başlatır (yoksa yoksay). */

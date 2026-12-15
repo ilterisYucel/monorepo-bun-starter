@@ -251,6 +251,312 @@
           "label": "S19"
         }
       ]
+    },
+    {
+      "name": "bci_prepare",
+      "label": "FL-PMS-03: Hazırlık (BCI)",
+      "description": "PMS-02 FL-PMS-03 C: 84 = 1 → 77/82 = 0 → 76 = 1. BSC'leri BCI başlatır (EMS BSC'ye komut YAZMAZ — K-BCI).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "84 = 1 Enable SCADA"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "77 = 0 / 82 = 0 (P/Q ref sıfır)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "start",
+          "label": "76 = 1 Start System — BCI: BSC Start→Close, 210 s sonra invertör (3003 = 12)"
+        }
+      ]
+    },
+    {
+      "name": "bci_charge",
+      "label": "PCS Şarj (BCI)",
+      "description": "FL-PMS-03: hazırlık + 77 = +P/4390 (BCI + = şarj; config ölçeği −0.439 ile − kW).",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "84 = 1 Enable SCADA"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "77 = 0 / 82 = 0 (P/Q ref sıfır)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "start",
+          "label": "76 = 1 Start System — BCI: BSC Start→Close, 210 s sonra invertör (3003 = 12)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "charge",
+          "label": "77 P Ref ← şarj"
+        }
+      ],
+      "ui": {
+        "inputs": [
+          {
+            "name": "powerKw",
+            "type": "number",
+            "min": 0,
+            "max": 4390,
+            "default": 500,
+            "label": "Güç / PCS (kW)"
+          }
+        ],
+        "hidden": false
+      }
+    },
+    {
+      "name": "bci_discharge",
+      "label": "PCS Deşarj (BCI)",
+      "description": "FL-PMS-03: hazırlık + 77 = −P/4390.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "84 = 1 Enable SCADA"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "77 = 0 / 82 = 0 (P/Q ref sıfır)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "start",
+          "label": "76 = 1 Start System — BCI: BSC Start→Close, 210 s sonra invertör (3003 = 12)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "discharge",
+          "label": "77 P Ref ← deşarj"
+        }
+      ],
+      "ui": {
+        "inputs": [
+          {
+            "name": "powerKw",
+            "type": "number",
+            "min": 0,
+            "max": 4390,
+            "default": 500,
+            "label": "Güç / PCS (kW)"
+          }
+        ],
+        "hidden": false
+      }
+    },
+    {
+      "name": "bci_idle",
+      "label": "FL-PMS-02: Idle (BCI)",
+      "description": "PMS kararı: Idle Mode (85) yazılmaz — 77 = 0 / 82 = 0; 76 = 1 kalır.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "84 = 1"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "77 = 0 / 82 = 0"
+        }
+      ]
+    },
+    {
+      "name": "bci_stop",
+      "label": "FL-PMS-02: Stop (BCI)",
+      "description": "77/82 = 0 → 76 = 0. BCI invertörü durdurur; Battery Stop Delay (211) sonra BSC kontaktörlerini açar.",
+      "mode": "sequential",
+      "onFailure": "continue",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "84 = 1"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "77 = 0 / 82 = 0"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "stop",
+          "label": "76 = 0 Stop System"
+        }
+      ]
+    },
+    {
+      "name": "bci_emergency_stop",
+      "label": "FL-PMS-05: Acil Durdurma (BCI)",
+      "description": "2501 = 1 Emergency Stop — invertör F56, BCI BSC'lere Emergency yazar.",
+      "mode": "parallel",
+      "onFailure": "continue",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "emergency_stop",
+          "label": "2501 = 1"
+        }
+      ]
+    },
+    {
+      "name": "bci_recovery",
+      "label": "FL-PMS-07: Kurtarma (BCI)",
+      "description": "2501 = 0 → 170 inverter reset → 421/521 BESS reset → 77/82 = 0. Yeniden başlatma için ardından FL-PMS-03.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "84 = 1"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "emergency_release",
+          "label": "2501 = 0"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "fault_reset",
+          "label": "170 = 1 Inverter Fault Reset"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "bess_reset",
+          "label": "421 / 521 = 1 BESS Reset"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "77 = 0 / 82 = 0"
+        }
+      ]
+    },
+    {
+      "name": "bci_calibration_charge",
+      "label": "FL-PMS-06: Kalibrasyon şarjı 0.05 CP (BCI)",
+      "description": "PMS-06: 0.05 CP ≈ 178 kW / konteyner (77 ≈ +4.1 %). Ort. hücre V > 3.342 V olunca → Dinlenme (10 dk) → SOC %97'ye kadar tekrar → balancing = 0 ve ΔV < 18.5 mV.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "84 = 1 Enable SCADA"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "standby",
+          "label": "77 = 0 / 82 = 0 (P/Q ref sıfır)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "start",
+          "label": "76 = 1 Start System — BCI: BSC Start→Close, 210 s sonra invertör (3003 = 12)"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "charge",
+          "label": "77 ≈ +4.1 % (178 kW)",
+          "params": {
+            "powerKw": 178
+          }
+        }
+      ]
+    },
+    {
+      "name": "bci_calibration_rest",
+      "label": "FL-PMS-06: Kalibrasyon dinlenme (BCI)",
+      "description": "PMS-06 dinlenme: 77 = 0 (76 = 1 kalır, kontaktörler kapalı) — dengeleme sürer.",
+      "mode": "sequential",
+      "onFailure": "stop",
+      "steps": [
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_command_source",
+          "label": "84 = 1"
+        },
+        {
+          "deviceTypes": [
+            "pcs"
+          ],
+          "command": "set_power_zero",
+          "label": "77 = 0"
+        }
+      ]
     }
   ]
 }

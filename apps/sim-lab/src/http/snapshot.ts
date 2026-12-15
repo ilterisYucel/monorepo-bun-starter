@@ -63,7 +63,31 @@ function stringSummary(p: Plant, s: StringLink) {
           bmsOk: pcs.bmsLinkOk(),
           src: pcs.settings.get(0x0e00) ?? 0,
         }
-      : null,
+      : s.bci && s.busIndex !== undefined
+        ? (() => {
+            // pe-bci: PCS özeti bara (DC giriş) bazında — işaret Wattox özetiyle aynı (+ deşarj).
+            const bci = s.bci!;
+            const m = s.busIndex!;
+            const inv = bci.inv;
+            return {
+              key: s.pcsKey,
+              kind: "pe-bci",
+              op: inv.state,
+              phase: bci.seq,
+              p: r1(-(inv.pBusAc[m] ?? 0)),
+              q: r1(inv.qAc / Math.max(1, inv.pBusAc.length)),
+              sp: Math.round((-((bci.reg(77) << 16) >> 16) / 10000) * 4390),
+              fault: inv.fault !== 0,
+              alarm: inv.warning !== 0,
+              igbt: r1(Math.max(...inv.moduleT)),
+              derated: false,
+              grid: inv.grid.present,
+              bmsOk: bci.bessComms(m),
+              src: bci.reg(84),
+              bus: m + 1,
+            };
+          })()
+        : null,
     link: s.link ? { link: s.link.stats.link, broken: s.link.broken } : null,
     feeder: s.feeder ?? null,
   };

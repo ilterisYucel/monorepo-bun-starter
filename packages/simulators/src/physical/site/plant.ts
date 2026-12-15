@@ -28,6 +28,9 @@ import type { DeviceConfig } from "../config/device-configs";
 import { LabModbusServer, type DeviceFace, type TrafficEntry } from "../modbus/lab-server";
 import { Bsc } from "../models/bsc";
 import { WattoxPcs } from "../models/pcs-wattox";
+import { PCSK_4390, PePcsk } from "../models/pcs-pe";
+import { BciController } from "../models/bci";
+import { bciFace, bciWriteLimitGuard } from "../faces/bci-face";
 import { Mc90Hvac } from "../models/hvac-mc90";
 import { Grid, ThermalZone, Weather } from "../models/environment";
 import { bscFace } from "../faces/bsc-face";
@@ -73,6 +76,9 @@ export interface StringLink {
   bsc: Bsc;
   pcs?: WattoxPcs;
   pcsKey?: string;
+  /** pe-bci: dizinin bağlı olduğu BCI ve DC giriş (bara) indeksi (0..). */
+  bci?: BciController;
+  busIndex?: number;
   cbKey?: string;
   dcMeterKey?: string;
   link?: BmsLink;
@@ -96,6 +102,8 @@ export class Plant {
   readonly devices = new Map<string, LabDevice>();
   readonly bscs = new Map<string, Bsc>();
   readonly pcss = new Map<string, WattoxPcs>();
+  /** pe-bci güç blokları (PCS anahtarı → BCI). */
+  readonly bcis = new Map<string, BciController>();
   readonly hvacs = new Map<string, Mc90Hvac>();
   readonly zones = new Map<string, ThermalZone>();
   readonly zoneRacks = new Map<string, { bsc: string; rack: number }[]>();
@@ -273,6 +281,19 @@ export class Plant {
       }
     }
 
+    // — Power Electronics PCSK + BCI (pe-bci): konteyner başına tek PCS, BSC'ler DC girişlerinde —
+    for (const d of byType("pe-bci-pcs")) {
+      const bscs = (d.buses ?? []).map((k) => {
+        const b = this.bscs.get(k);
+        if (!b) throw new Error(`[site] ${d.key}: DC girişi BSC'si yok (${k})`);
+        return b;
+      });
+      const inv = new PePcsk({ id: d.key, ...PCSK_4390, busbars: bscs.length }, this.events, T);
+      const bci = new BciController({ id: d.key, busbars: bscs.length, racksPerBus: this.spec.containers.racksPerBsc }, inv, bscs, this.events, R, T);
+      this.bcis.set(d.key, bci);
+      this.addServer(d.key, "pcs", { deviceId: d.deviceId, type: "pe-bci-pcs", name: d.name, port: d.port, face: bciWriteLimitGuard(bciFace(bci, R, this.events), R), supportedFc: [3, 16], realName: "Power Electronics BCI AC (PCSMAP01FI Rev F) + Multi PCSK FP4390K2", config: d.config, ...(d.container ? { container: d.container } : {}) });
+    }
+
     // — HVAC'lar + termal zonlar —
     for (const d of byType("hvac")) {
       const h = new Mc90Hvac({ id: d.key, coolingKw: sim.hvac.coolingKw, heaterKw: sim.hvac.heaterKw }, this.events, R, T);
@@ -313,11 +334,13 @@ export class Plant {
       const bsc = this.bscs.get(d.key)!;
       const pcsDev = d.pair ? this.model.devices.find((x) => x.key === d.pair) : undefined;
       const pcs = d.pair ? this.pcss.get(d.pair) : undefined;
+      const bci = d.pair ? this.bcis.get(d.pair) : undefined;
       const s: StringLink = {
         key: d.key,
         container: d.container!,
         bsc,
         ...(pcs ? { pcs, pcsKey: d.pair! } : {}),
+        ...(bci && d.busbar ? { bci, busIndex: d.busbar - 1, pcsKey: d.pair! } : {}),
         ...(d.cbKey && this.devices.has(d.cbKey) ? { cbKey: d.cbKey } : {}),
         ...(d.dcMeterKey && this.devices.has(d.dcMeterKey) ? { dcMeterKey: d.dcMeterKey } : {}),
         ...(pcsDev?.feeder ? { feeder: pcsDev.feeder } : {}),
@@ -568,6 +591,22 @@ export class Plant {
     // Dal enerjizasyonu — solver uçlarından yayınlanır (UC-4); cihazlar sonraki tick'te okur (K3).
     for (const solver of this.gridSolvers) solver.step(dt, this.simT);
 
+    // pe-bci güç blokları: BCI her tick'te iki DC girişini birlikte çözer (dizilerden önce).
+    for (const [key, bci] of this.bcis) {
+      const own = this.strings.filter((s) => s.bci === bci).sort((a, b) => (a.busIndex ?? 0) - (b.busIndex ?? 0));
+      const cbClosed = own.map((s) => {
+        const cb = this.legacySim<CbSimulator>(s.cbKey);
+        return cb ? cb.readDiscreteInput(0) : true;
+      });
+      const feeder = own.find((s) => s.feeder)?.feeder;
+      const branchSignal = feeder ? this.pipes.read(`branch.${feeder.cell}.energized`, this.simT) : undefined;
+      const present = branchSignal === undefined ? true : branchSignal.value === true;
+      bci.inv.ambientC = tOut;
+      bci.inv.grid = { present, vLL: present ? this.grid.vLL : 0, hz: present ? this.grid.hz : 0 };
+      bci.step(dt, { cbClosed });
+      void key;
+    }
+
     // Diziler: PCS ↔ CB ↔ BSC
     for (const s of this.strings) {
       const cb = this.legacySim<CbSimulator>(s.cbKey);
@@ -615,6 +654,16 @@ export class Plant {
             this.simT,
             this.activeFaultTag(`pcs.insulation:${s.pcsKey}`),
           );
+        }
+      } else if (s.bci && s.busIndex !== undefined) {
+        const m = s.busIndex;
+        const iReq = cbClosed ? s.bci.chargeCurrentA(m) : 0; // + = bataryayı şarj
+        bsc.step(dt, this.simT, iReq);
+        this.pipes.publish({ name: `dc.bus.${s.pcsKey}.dc${m + 1}.voltage`, value: s.bci.inv.busVoltage[m] ?? 0, tick: this.simT, source: s.pcsKey ?? s.key });
+        const imd = this.legacySim<ImdSimulator>(`C${s.container}.IMD-1`) as unknown as { state?: { alarm: boolean } } | undefined;
+        if (imd && m === 0) {
+          this.pipes.publish({ name: AUX_SIGNAL.imdAlarm(`C${s.container}`), value: imd.state?.alarm === true, tick: this.simT, source: `C${s.container}.IMD-1` });
+          this.insulationPort.apply(s.bci.inv, `C${s.container}`, this.simT, this.activeFaultTag(`pcs.insulation:${s.pcsKey}`));
         }
       } else {
         bsc.step(dt, this.simT, 0);
@@ -700,6 +749,10 @@ export class Plant {
     for (const p of this.pcss.values()) {
       kw += p.pAc;
       kvar += p.qAc;
+    }
+    for (const b of this.bcis.values()) {
+      kw += b.inv.pAc;
+      kvar += b.inv.qAc;
     }
     for (const b of this.bscs.values()) {
       soc += b.soc();

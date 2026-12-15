@@ -14,6 +14,7 @@ import type { DeviceConfig } from "../config/device-configs";
 export type SiteDeviceType =
   | "bsc"
   | "wattox-pcs"
+  | "pe-bci-pcs"
   | "hvac"
   | "cb"
   | "dc-meter"
@@ -28,6 +29,7 @@ export type SiteDeviceType =
 export const TEMPLATE_FILES: Record<SiteDeviceType, string> = {
   bsc: "flex-bsc.json",
   "wattox-pcs": "wattox-pcs.json",
+  "pe-bci-pcs": "pe-bci-pcs.json",
   hvac: "hvac.json",
   cb: "dc-switch.json",
   "dc-meter": "acrel-dc-meter.json",
@@ -75,7 +77,14 @@ export interface SiteSpec {
     };
   };
   pcs: {
-    /** Konteyner başına PCS (= BSC başına bir PCS). Numara: PCS-((c-1)*n + b). */
+    /**
+     * PCS türü (SPEC SIMULATOR-PE-BCI K1):
+     *  • "wattox" — BSC başına bir Wattox MPCS (1725 kW); perContainer = bscPerContainer.
+     *  • "pe-bci" — konteyner başına bir Power Electronics Multi PCSK 4390 + BCI; her BSC bir DC
+     *    girişine bağlı (bara m = BSC m); perContainer = 1.
+     */
+    type: "wattox" | "pe-bci";
+    /** Konteyner başına PCS. Numara: wattox PCS-((c-1)*n + b) · pe-bci PCS-c. */
     perContainer: number;
   };
   mv: {
@@ -109,8 +118,12 @@ export interface SiteDevice {
   port: number;
   /** Instantiated EMS config (şablon + proje değişkenleri). */
   config: DeviceConfig;
-  /** BSC: eşleşen PCS anahtarı; PCS: eşleşen BSC anahtarı. */
+  /** BSC: eşleşen PCS anahtarı; PCS (wattox): eşleşen BSC anahtarı. */
   pair?: string;
+  /** BSC (pe-bci): bağlı olduğu PCS DC girişi (bara, 1..). */
+  busbar?: number;
+  /** PCS (pe-bci): DC girişlerine bağlı BSC anahtarları (bara sırasıyla). */
+  buses?: string[];
   /** PCS BMS yüzü portu. */
   bmsPort?: number;
   /** BSC: konnektör izleme portu + deviceId. */
@@ -145,7 +158,7 @@ const DEFAULTS: Omit<SiteSpec, "name" | "templatesDir"> = {
     hvacZoneMap: "per-bus",
     aux: { cb: true, dcMeter: true, dcOutput: 2, pm5340: true, imd: true, fss: true, controlPanelIo: true },
   },
-  pcs: { perContainer: 2 },
+  pcs: { type: "wattox", perContainer: 2 },
   mv: { stations: [] },
   initial: { soc: 55, tempC: 24 },
   sim: {
@@ -172,7 +185,10 @@ export function normalizeSiteSpec(raw: Partial<SiteSpec> & { name: string }): Si
     templatesDir: raw.templatesDir ?? "../../../configs",
     network: { ...DEFAULTS.network, ...(raw.network ?? {}) },
     containers: c,
-    pcs: { ...DEFAULTS.pcs, ...(raw.pcs ?? {}) },
+    pcs: {
+      type: raw.pcs?.type ?? DEFAULTS.pcs.type,
+      perContainer: raw.pcs?.perContainer ?? (raw.pcs?.type === "pe-bci" ? 1 : DEFAULTS.pcs.perContainer),
+    },
     mv: { stations: raw.mv?.stations ?? [] },
     initial: { ...DEFAULTS.initial, ...(raw.initial ?? {}) },
     sim: {
@@ -192,7 +208,9 @@ export function normalizeSiteSpec(raw: Partial<SiteSpec> & { name: string }): Si
   if (!Number.isInteger(c.bscPerContainer) || c.bscPerContainer < 1 || c.bscPerContainer > 4) err("bscPerContainer 1..4 olmalı");
   if (!Number.isInteger(c.racksPerBsc) || c.racksPerBsc < 1 || c.racksPerBsc > 16) err("racksPerBsc 1..16 olmalı");
   if (c.hvacPerContainer < 0 || c.hvacPerContainer > 16) err("hvacPerContainer 0..16 olmalı");
-  if (spec.pcs.perContainer !== 0 && spec.pcs.perContainer !== c.bscPerContainer) err("pcs.perContainer 0 veya bscPerContainer olmalı (her BSC bir PCS'e bağlı)");
+  if (spec.pcs.type !== "wattox" && spec.pcs.type !== "pe-bci") err(`pcs.type "${String(spec.pcs.type)}" bilinmiyor (wattox | pe-bci)`);
+  if (spec.pcs.type === "wattox" && spec.pcs.perContainer !== 0 && spec.pcs.perContainer !== c.bscPerContainer) err("pcs.perContainer 0 veya bscPerContainer olmalı (her BSC bir PCS'e bağlı)");
+  if (spec.pcs.type === "pe-bci" && spec.pcs.perContainer !== 0 && spec.pcs.perContainer !== 1) err("pe-bci: pcs.perContainer 0 veya 1 olmalı (konteyner başına tek çift-DC girişli PCS)");
   if (spec.network.containerPortStride < 60) err("containerPortStride ≥ 60 olmalı");
   const lastField = spec.network.fieldPortBase + 300;
   const lastCont = spec.network.containerPortBase + c.count * spec.network.containerPortStride;
@@ -267,7 +285,8 @@ export function expandSite(spec: SiteSpec, baseDir: string): SiteModel {
     };
   };
 
-  const pcsKeyOf = (c: number, b: number) => `PCS-${(c - 1) * spec.pcs.perContainer + b}`;
+  const pe = spec.pcs.type === "pe-bci";
+  const pcsKeyOf = (c: number, b: number) => (pe ? `PCS-${2 * c - 1}` : `PCS-${(c - 1) * spec.pcs.perContainer + b}`);
   const feederOf = (c: number): { station: string; cell: string } | undefined => {
     for (const st of spec.mv.stations) for (const [cell, units] of Object.entries(st.feeders)) if (units.includes(c)) return { station: st.id, cell };
     return undefined;
@@ -284,10 +303,12 @@ export function expandSite(spec: SiteSpec, baseDir: string): SiteModel {
       const connDev = structuredClone(connectorTpl.connector?.device ?? {}) as Record<string, unknown>;
       connDev["deviceId"] = connId;
       connDev["connection"] = { host: net.emsHost, port: connPort };
+      // pe-bci: BSC'yi BCI doğrudan yönetir (K-BCI) — BSC→PCS konnektörü ve eşlemesi yoktur.
       const cfg = instantiate("bsc", `BSC-${b}`, `${cname} BSC-${b}`, base + PORT_OFFSETS.bsc(b), {
         details: { rackCount: C.racksPerBsc },
-        connector: { device: connDev },
+        ...(pe ? {} : { connector: { device: connDev } }),
       });
+      if (pe) delete (cfg as unknown as Record<string, unknown>)["connector"];
       const pcsKey = spec.pcs.perContainer > 0 ? pcsKeyOf(c, b) : undefined;
       devices.push({
         key,
@@ -299,11 +320,13 @@ export function expandSite(spec: SiteSpec, baseDir: string): SiteModel {
         port: base + PORT_OFFSETS.bsc(b),
         config: cfg,
         index: b,
-        connector: { deviceId: connId, port: connPort },
+        ...(pe ? {} : { connector: { deviceId: connId, port: connPort } }),
         ...(pcsKey ? { pair: pcsKey } : {}),
+        ...(pe && pcsKey ? { busbar: b } : {}),
         ...(C.aux.cb ? { cbKey: `${pre}CB-${b}` } : {}),
         ...(C.aux.dcMeter && b === 1 ? { dcMeterKey: `${pre}DC-METER-1` } : {}),
       });
+      if (pe) continue;
       // BSC→PCS eşleme (şablondaki BSC-x deviceId'leri bu BSC'ye çevrilir)
       const m = structuredClone(mappingTpl) as { mappings: Record<string, unknown>[] } & Record<string, unknown>;
       const fix = (o: unknown): void => {
@@ -356,7 +379,28 @@ export function expandSite(spec: SiteSpec, baseDir: string): SiteModel {
 
   // — saha (field) cihazları: PCS + OG istasyonları —
   const fb = net.fieldPortBase;
-  if (spec.pcs.perContainer > 0) {
+  if (pe && spec.pcs.perContainer > 0) {
+    for (let c = 1; c <= C.count; c++) {
+      // Kimlik uyumu: konteyner c'nin tek PCS'i PCS-(2c−1) ("A" konumu) — gd-pms-site
+      // unitScope BESS#n → PCS-(2n−1)/PCS-2n kuralını değişmeden kullanır (SPEC K-4).
+      const key = `PCS-${2 * c - 1}`;
+      const fd = feederOf(c);
+      const name = `PCS ${c} (BESS#${c}) · PE PCSK 4390 + BCI`;
+      devices.push({
+        key,
+        deviceId: key,
+        name,
+        type: "pe-bci-pcs",
+        scope: "field",
+        port: fb + c,
+        config: instantiate("pe-bci-pcs", key, name, fb + c),
+        index: 2 * c - 1,
+        container: c,
+        buses: Array.from({ length: C.bscPerContainer }, (_, i) => `C${c}.BSC-${i + 1}`),
+        ...(fd ? { feeder: fd } : {}),
+      });
+    }
+  } else if (spec.pcs.perContainer > 0) {
     for (let c = 1; c <= C.count; c++) {
       for (let b = 1; b <= C.bscPerContainer; b++) {
         const n = (c - 1) * spec.pcs.perContainer + b;

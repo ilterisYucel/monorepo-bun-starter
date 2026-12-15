@@ -1,0 +1,1777 @@
+{
+  "deviceId": "PCS-1",
+  "name": "PCS 1 (PE PCSK 4390 + BCI)",
+  "manufacturer": "Power Electronics",
+  "model": "Freemaq Multi PCSK FP4390K2 + BCI AC",
+  "protocol": "MODBUS",
+  "type": "pcs",
+  "connection": {
+    "host": "127.0.0.1",
+    "port": 502,
+    "unitId": 1
+  },
+  "pollIntervalMs": 1000,
+  "details": {
+    "ratedKva": 4390,
+    "dcInputs": 2,
+    "source": "PCSMAP01FI Rev F (BCI AC, Ağustos 2025) web sunucusu tabloları; ölçekler varsayım — SPEC SIMULATOR-PE-BCI §A-2"
+  },
+  "telemetry": [
+    {
+      "name": "SCADA Comms Failed",
+      "description": "73: 0 SCADA haberleşiyor, 1 yok",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 73,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Manual Mode",
+      "description": "75: 0 Auto, 1 Manual (devreye alma)",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 75,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Start System",
+      "description": "76: 1 başlat (önce BESS, sonra invertör), 0 durdur",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 76,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Active Power Setpoint",
+      "description": "77 P Ref — mühendislik değeri Wattox ile aynı işaret: + deşarj, − şarj (ham 77: + şarj, %×0.01 × 4390 kVA → ölçek −0.439)",
+      "unit": "kW",
+      "protocol": "MODBUS",
+      "registerAddress": 77,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": -0.439,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "P Ref",
+      "description": "77 P Ref yüzde (+ şarj)",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 77,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 2,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "P Ref Busbar 1",
+      "description": "78 Multi P bara 1",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 78,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "P Ref Busbar 2",
+      "description": "79 Multi P bara 2",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 79,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Reactive Power Setpoint",
+      "description": "82 Q Ref (%×0.01 × 4390) — + lagging",
+      "unit": "kVAr",
+      "protocol": "MODBUS",
+      "registerAddress": 82,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.439,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Idle Time Limit",
+      "description": "Idle Time Limit",
+      "unit": "h",
+      "protocol": "MODBUS",
+      "registerAddress": 83,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Enable SCADA Comms",
+      "description": "84: 1 SCADA kontrolü açık",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 84,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Idle Mode",
+      "description": "85 (PMS kullanmaz — 14.12.2026)",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 85,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Station SoC",
+      "description": "Station SoC",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 86,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "soc"
+    },
+    {
+      "name": "Local Control Word",
+      "description": "92 bit 9: 0 Modbus, 1 web",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 92,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Use Multi P Mode",
+      "description": "Use Multi P Mode",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 101,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Charge Current Limit Setting",
+      "description": "BESS 1 Charge Current Limit Setting",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 108,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Discharge Current Limit Setting",
+      "description": "BESS 1 Discharge Current Limit Setting",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 109,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Charge Current Limit Setting",
+      "description": "BESS 2 Charge Current Limit Setting",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 110,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Discharge Current Limit Setting",
+      "description": "BESS 2 Discharge Current Limit Setting",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 111,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Charge Current Safety",
+      "description": "Charge Current Safety",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 116,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Discharge Current Safety",
+      "description": "Discharge Current Safety",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 117,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "SCADA Connection Timeout",
+      "description": "SCADA Connection Timeout",
+      "unit": "s",
+      "protocol": "MODBUS",
+      "registerAddress": 137,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Inverter Comms Failed",
+      "description": "168: 0 haberleşiyor",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 168,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Inverter Fault Reset",
+      "description": "Inverter Fault Reset",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 170,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "P Power Limit",
+      "description": "P Power Limit",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 171,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "S Power Limit",
+      "description": "S Power Limit",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 173,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Power Reference Busbar 1",
+      "description": "Power Reference Busbar 1",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 180,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Power Reference Busbar 2",
+      "description": "Power Reference Busbar 2",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 181,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 1 Max Charge Current",
+      "description": "Busbar 1 Max Charge Current",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 184,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 2 Max Charge Current",
+      "description": "Busbar 2 Max Charge Current",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 185,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 1 Max Discharge Current",
+      "description": "Busbar 1 Max Discharge Current",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 188,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 2 Max Discharge Current",
+      "description": "Busbar 2 Max Discharge Current",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 189,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Enable Slope Ramp",
+      "description": "Enable Slope Ramp",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 206,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Ramp Rate Up",
+      "description": "Ramp Rate Up",
+      "unit": "%/s",
+      "protocol": "MODBUS",
+      "registerAddress": 207,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Ramp Rate Down",
+      "description": "Ramp Rate Down",
+      "unit": "%/s",
+      "protocol": "MODBUS",
+      "registerAddress": 208,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Inverter Start Delay",
+      "description": "Inverter Start Delay",
+      "unit": "s",
+      "protocol": "MODBUS",
+      "registerAddress": 210,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Battery Stop Delay",
+      "description": "Battery Stop Delay",
+      "unit": "min",
+      "protocol": "MODBUS",
+      "registerAddress": 211,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "P Available Charge",
+      "description": "P Available Charge",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 250,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "P Available Discharge",
+      "description": "P Available Discharge",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 251,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Max Charging Power",
+      "description": "Max Charging Power",
+      "unit": "kW",
+      "protocol": "MODBUS",
+      "registerAddress": 250,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.439,
+      "offset": 0,
+      "priority": 2,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "charge_power_limit"
+    },
+    {
+      "name": "Max Discharging Power",
+      "description": "Max Discharging Power",
+      "unit": "kW",
+      "protocol": "MODBUS",
+      "registerAddress": 251,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.439,
+      "offset": 0,
+      "priority": 2,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "discharge_power_limit"
+    },
+    {
+      "name": "E Available Charge",
+      "description": "E Available Charge",
+      "unit": "kWh",
+      "protocol": "MODBUS",
+      "registerAddress": 252,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT32",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "E Available Discharge",
+      "description": "E Available Discharge",
+      "unit": "kWh",
+      "protocol": "MODBUS",
+      "registerAddress": 254,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT32",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Inverter Idle",
+      "description": "Inverter Idle",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 386,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Enable",
+      "description": "BESS 1 Enable",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 419,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Reset",
+      "description": "BESS 1 Reset",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 421,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Comms",
+      "description": "423: 1 haberleşiyor",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 423,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Enable",
+      "description": "BESS 2 Enable",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 519,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Reset",
+      "description": "BESS 2 Reset",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 521,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Comms",
+      "description": "BESS 2 Comms",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 523,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Emergency Stop",
+      "description": "Emergency Stop",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 2501,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "emergency_stop"
+    },
+    {
+      "name": "Inverter Fault",
+      "description": "Inverter Fault",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 3000,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "pcs_fault"
+    },
+    {
+      "name": "Inverter Warning",
+      "description": "Inverter Warning",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 3002,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "pcs_alarm"
+    },
+    {
+      "name": "Inverter Status",
+      "description": "3003: 2 Off, 9 Ready, 10 Wait, 12 ON, 13 Stop, 17 Fault",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 3003,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "inverter_status"
+    },
+    {
+      "name": "Start Conditions All",
+      "description": "Start Conditions All",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 3005,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Start Condition Vdc",
+      "description": "Start Condition Vdc",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 3008,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Modules ON",
+      "description": "Modules ON",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 3017,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Admission Temperature",
+      "description": "Admission Temperature",
+      "unit": "°C",
+      "protocol": "MODBUS",
+      "registerAddress": 3104,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "ambient_temperature"
+    },
+    {
+      "name": "Busbar 1 Power",
+      "description": "+ deşarj",
+      "unit": "kW",
+      "protocol": "MODBUS",
+      "registerAddress": 3123,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 1 Current",
+      "description": "+ deşarj, − şarj",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 3124,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 1 BESS Voltage",
+      "description": "Busbar 1 BESS Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 3125,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 1 Voltage",
+      "description": "Busbar 1 Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 3126,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "voltage"
+    },
+    {
+      "name": "Busbar 2 Power",
+      "description": "Busbar 2 Power",
+      "unit": "kW",
+      "protocol": "MODBUS",
+      "registerAddress": 3128,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 2 Current",
+      "description": "Busbar 2 Current",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 3129,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 2 BESS Voltage",
+      "description": "Busbar 2 BESS Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 3130,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Busbar 2 Voltage",
+      "description": "Busbar 2 Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 3131,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Grid Voltage RS",
+      "description": "Grid Voltage RS",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 3153,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "grid_voltage"
+    },
+    {
+      "name": "Grid Voltage ST",
+      "description": "Grid Voltage ST",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 3154,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Grid Voltage TR",
+      "description": "Grid Voltage TR",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 3155,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Grid Current I1",
+      "description": "Grid Current I1",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 3156,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Grid Current I2",
+      "description": "Grid Current I2",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 3157,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Grid Current I3",
+      "description": "Grid Current I3",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 3158,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Grid Active Power",
+      "description": "3159 P (+ veriş / deşarj)",
+      "unit": "kW",
+      "protocol": "MODBUS",
+      "registerAddress": 3159,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "power_kw"
+    },
+    {
+      "name": "Grid Reactive Power",
+      "description": "Grid Reactive Power",
+      "unit": "kVAr",
+      "protocol": "MODBUS",
+      "registerAddress": 3160,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "reactive_power_kvar"
+    },
+    {
+      "name": "Grid Apparent Power",
+      "description": "Grid Apparent Power",
+      "unit": "kVA",
+      "protocol": "MODBUS",
+      "registerAddress": 3161,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Grid Frequency",
+      "description": "SIM-ONLY — gerçek adres PE'den",
+      "unit": "Hz",
+      "protocol": "MODBUS",
+      "registerAddress": 3162,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN",
+      "canonical": "grid_frequency"
+    },
+    {
+      "name": "Module 1 Status",
+      "description": "Module 1 Status",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 3897,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Module 1 Max Temperature",
+      "description": "Module 1 Max Temperature",
+      "unit": "°C",
+      "protocol": "MODBUS",
+      "registerAddress": 3911,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Module 2 Status",
+      "description": "Module 2 Status",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 3940,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Module 2 Max Temperature",
+      "description": "Module 2 Max Temperature",
+      "unit": "°C",
+      "protocol": "MODBUS",
+      "registerAddress": 3954,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Module 3 Status",
+      "description": "Module 3 Status",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 3983,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Module 3 Max Temperature",
+      "description": "Module 3 Max Temperature",
+      "unit": "°C",
+      "protocol": "MODBUS",
+      "registerAddress": 3997,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Module 4 Status",
+      "description": "Module 4 Status",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 4026,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "Module 4 Max Temperature",
+      "description": "Module 4 Max Temperature",
+      "unit": "°C",
+      "protocol": "MODBUS",
+      "registerAddress": 4040,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Strings Connected",
+      "description": "BESS 1 Strings Connected",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 8037,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Status",
+      "description": "BESS 1 Status",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 8038,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 SoC",
+      "description": "BESS 1 SoC",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 8043,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Max Cell Voltage",
+      "description": "BESS 1 Max Cell Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 8046,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.001,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Min Cell Voltage",
+      "description": "BESS 1 Min Cell Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 8047,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.001,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Max Cell Temperature",
+      "description": "BESS 1 Max Cell Temperature",
+      "unit": "°C",
+      "protocol": "MODBUS",
+      "registerAddress": 8053,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Min Cell Temperature",
+      "description": "BESS 1 Min Cell Temperature",
+      "unit": "°C",
+      "protocol": "MODBUS",
+      "registerAddress": 8054,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Voltage",
+      "description": "BESS 1 Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 8059,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Current",
+      "description": "BESS 1 Current",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 8060,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Power",
+      "description": "BESS 1 Power",
+      "unit": "kW",
+      "protocol": "MODBUS",
+      "registerAddress": 8061,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Charge Current Limit",
+      "description": "BESS 1 Charge Current Limit",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 8062,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 1 Discharge Current Limit",
+      "description": "BESS 1 Discharge Current Limit",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 8063,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Strings Connected",
+      "description": "BESS 2 Strings Connected",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 9037,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Status",
+      "description": "BESS 2 Status",
+      "unit": "-",
+      "protocol": "MODBUS",
+      "registerAddress": 9038,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 SoC",
+      "description": "BESS 2 SoC",
+      "unit": "%",
+      "protocol": "MODBUS",
+      "registerAddress": 9043,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.01,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Max Cell Voltage",
+      "description": "BESS 2 Max Cell Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 9046,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.001,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Min Cell Voltage",
+      "description": "BESS 2 Min Cell Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 9047,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 0.001,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Max Cell Temperature",
+      "description": "BESS 2 Max Cell Temperature",
+      "unit": "°C",
+      "protocol": "MODBUS",
+      "registerAddress": 9053,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Min Cell Temperature",
+      "description": "BESS 2 Min Cell Temperature",
+      "unit": "°C",
+      "protocol": "MODBUS",
+      "registerAddress": 9054,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 0.1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Voltage",
+      "description": "BESS 2 Voltage",
+      "unit": "V",
+      "protocol": "MODBUS",
+      "registerAddress": 9059,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Current",
+      "description": "BESS 2 Current",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 9060,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Power",
+      "description": "BESS 2 Power",
+      "unit": "kW",
+      "protocol": "MODBUS",
+      "registerAddress": 9061,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "INT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Charge Current Limit",
+      "description": "BESS 2 Charge Current Limit",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 9062,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "name": "BESS 2 Discharge Current Limit",
+      "description": "BESS 2 Discharge Current Limit",
+      "unit": "A",
+      "protocol": "MODBUS",
+      "registerAddress": 9063,
+      "registerTableType": "HOLDING_REGISTER",
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "offset": 0,
+      "priority": 3,
+      "byteOrder": "BIG_ENDIAN"
+    },
+    {
+      "description": "Takma ad (gd-pms-site pcsReady): 3003 invertör durumu — 17 Fault",
+      "protocol": "MODBUS",
+      "registerTableType": "HOLDING_REGISTER",
+      "offset": 0,
+      "priority": 2,
+      "byteOrder": "BIG_ENDIAN",
+      "name": "PCS Operation Status",
+      "registerAddress": 3003,
+      "registerDataType": "UINT16",
+      "scale": 1,
+      "unit": "-"
+    },
+    {
+      "description": "Takma ad: 250 P available charge (%×0.01 × 4390)",
+      "protocol": "MODBUS",
+      "registerTableType": "HOLDING_REGISTER",
+      "offset": 0,
+      "priority": 2,
+      "byteOrder": "BIG_ENDIAN",
+      "name": "Max Allowable Charging Power",
+      "registerAddress": 250,
+      "registerDataType": "UINT16",
+      "scale": 0.439,
+      "unit": "kW"
+    },
+    {
+      "description": "Takma ad: 251 P available discharge",
+      "protocol": "MODBUS",
+      "registerTableType": "HOLDING_REGISTER",
+      "offset": 0,
+      "priority": 2,
+      "byteOrder": "BIG_ENDIAN",
+      "name": "Max Allowable Discharging Power",
+      "registerAddress": 251,
+      "registerDataType": "UINT16",
+      "scale": 0.439,
+      "unit": "kW"
+    }
+  ],
+  "alarms": [
+    {
+      "telemetry": "Inverter Fault",
+      "severity": "error",
+      "description": "PE invertör arızası (3000 ≠ 0)"
+    },
+    {
+      "telemetry": "Inverter Warning",
+      "severity": "warning",
+      "description": "PE invertör uyarısı (3002 ≠ 0)"
+    },
+    {
+      "telemetry": "SCADA Comms Failed",
+      "severity": "warning",
+      "description": "BCI ↔ PMS haberleşmesi yok (73 = 1)"
+    },
+    {
+      "telemetry": "Inverter Comms Failed",
+      "severity": "error",
+      "description": "BCI ↔ invertör haberleşmesi yok (168 = 1)"
+    },
+    {
+      "telemetry": "Emergency Stop",
+      "severity": "error",
+      "description": "BCI Emergency Stop (2501 = 1)"
+    }
+  ],
+  "commands": {
+    "set_command_source": {
+      "label": "SCADA Kontrol (84)",
+      "telemetries": [
+        {
+          "name": "Enable SCADA Comms",
+          "value": 1
+        }
+      ],
+      "validate": {
+        "reads": [
+          {
+            "name": "Enable SCADA Comms",
+            "expect": 1
+          }
+        ]
+      }
+    },
+    "start": {
+      "label": "Start System (76 = 1)",
+      "telemetries": [
+        {
+          "name": "Enable SCADA Comms",
+          "value": 1
+        },
+        {
+          "name": "Start System",
+          "value": 1
+        }
+      ],
+      "timeoutMs": 180000,
+      "validate": {
+        "reads": [
+          {
+            "name": "Inverter Status",
+            "expect": 12,
+            "accept": [
+              9,
+              12
+            ]
+          }
+        ],
+        "minWaitMs": 1000
+      },
+      "description": "BCI önce BSC'leri başlatır (40010 Start → Close), Inverter Start Delay (210, 60 s) sonra invertörü (3003 = 12 ON). Gerçek sahada ~2 dk."
+    },
+    "stop": {
+      "label": "Stop System (76 = 0)",
+      "telemetries": [
+        {
+          "name": "Active Power Setpoint",
+          "value": 0
+        },
+        {
+          "name": "Start System",
+          "value": 0
+        }
+      ],
+      "timeoutMs": 30000,
+      "validate": {
+        "reads": [
+          {
+            "name": "Inverter Status",
+            "expect": 2,
+            "accept": [
+              2,
+              13
+            ]
+          }
+        ],
+        "minWaitMs": 1000
+      },
+      "description": "P = 0, invertör durur; Battery Stop Delay (211) sonra BCI BSC kontaktörlerini açar."
+    },
+    "standby": {
+      "label": "Güç 0 (Standby)",
+      "telemetries": [
+        {
+          "name": "Active Power Setpoint",
+          "value": 0
+        },
+        {
+          "name": "Reactive Power Setpoint",
+          "value": 0
+        }
+      ],
+      "timeoutMs": 10000,
+      "validate": {
+        "reads": [
+          {
+            "name": "Grid Active Power",
+            "expect": "zero"
+          }
+        ],
+        "minWaitMs": 1200
+      },
+      "description": "PMS kararı (14.12.2026): Idle Mode (85) yazılmaz; emir yoksa grup Idle'dır — 77 = 0 / 82 = 0."
+    },
+    "set_power_zero": {
+      "label": "Gücü Sıfırla",
+      "telemetries": [
+        {
+          "name": "Active Power Setpoint",
+          "value": 0
+        }
+      ],
+      "timeoutMs": 10000,
+      "validate": {
+        "reads": [
+          {
+            "name": "Grid Active Power",
+            "expect": "zero"
+          }
+        ],
+        "minWaitMs": 1200
+      }
+    },
+    "charge": {
+      "label": "Şarj",
+      "telemetries": [
+        {
+          "name": "Active Power Setpoint",
+          "value": "-{{powerKw}}"
+        }
+      ],
+      "params": {
+        "powerKw": {
+          "type": "number",
+          "min": 0,
+          "max": 4390,
+          "default": 500,
+          "required": true,
+          "label": "Güç (kW)"
+        }
+      },
+      "timeoutMs": 10000,
+      "validate": {
+        "reads": [
+          {
+            "name": "Grid Active Power",
+            "expect": "negative"
+          }
+        ],
+        "minWaitMs": 1500
+      },
+      "description": "BCI ham P Ref + = şarj; config ölçeği −0.439 ile mühendislik değeri Wattox gibi − = şarj. 3159 + = veriş."
+    },
+    "discharge": {
+      "label": "Deşarj",
+      "telemetries": [
+        {
+          "name": "Active Power Setpoint",
+          "value": "{{powerKw}}"
+        }
+      ],
+      "params": {
+        "powerKw": {
+          "type": "number",
+          "min": 0,
+          "max": 4390,
+          "default": 500,
+          "required": true,
+          "label": "Güç (kW)"
+        }
+      },
+      "timeoutMs": 10000,
+      "validate": {
+        "reads": [
+          {
+            "name": "Grid Active Power",
+            "expect": "positive"
+          }
+        ],
+        "minWaitMs": 1500
+      }
+    },
+    "set_reactive_power": {
+      "label": "Q Ref",
+      "telemetries": [
+        {
+          "name": "Reactive Power Setpoint",
+          "value": "{{qKvar}}"
+        }
+      ],
+      "params": {
+        "qKvar": {
+          "type": "number",
+          "min": -1756,
+          "max": 1756,
+          "default": 0,
+          "required": true,
+          "label": "Q (kVAr)"
+        }
+      },
+      "timeoutMs": 5000
+    },
+    "set_ramp": {
+      "label": "Güç rampası (207 / 208)",
+      "telemetries": [
+        {
+          "name": "Enable Slope Ramp",
+          "value": 1
+        },
+        {
+          "name": "Ramp Rate Up",
+          "value": "{{ratePct}}"
+        },
+        {
+          "name": "Ramp Rate Down",
+          "value": "{{ratePct}}"
+        }
+      ],
+      "params": {
+        "ratePct": {
+          "type": "number",
+          "min": 1,
+          "max": 100,
+          "default": 100,
+          "required": true,
+          "label": "Rampa (%/s)"
+        }
+      },
+      "timeoutMs": 5000
+    },
+    "fault_reset": {
+      "label": "Invertör Fault Reset (170)",
+      "telemetries": [
+        {
+          "name": "Inverter Fault Reset",
+          "value": 1
+        }
+      ],
+      "timeoutMs": 5000,
+      "validate": {
+        "reads": [
+          {
+            "name": "Inverter Fault",
+            "expect": 0
+          }
+        ],
+        "minWaitMs": 500
+      }
+    },
+    "bess_reset": {
+      "label": "BESS Reset (421 / 521)",
+      "telemetries": [
+        {
+          "name": "BESS 1 Reset",
+          "value": 1
+        },
+        {
+          "name": "BESS 2 Reset",
+          "value": 1
+        }
+      ],
+      "timeoutMs": 5000
+    },
+    "emergency_stop": {
+      "label": "Emergency Stop (2501)",
+      "telemetries": [
+        {
+          "name": "Emergency Stop",
+          "value": 1
+        }
+      ],
+      "timeoutMs": 5000,
+      "validate": {
+        "reads": [
+          {
+            "name": "Inverter Status",
+            "expect": 17
+          }
+        ]
+      }
+    },
+    "emergency_release": {
+      "label": "Emergency Stop kaldır",
+      "telemetries": [
+        {
+          "name": "Emergency Stop",
+          "value": 0
+        }
+      ],
+      "timeoutMs": 5000
+    }
+  }
+}
