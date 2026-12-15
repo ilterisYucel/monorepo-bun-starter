@@ -15,6 +15,7 @@ import { cellSvg, rmuSvg } from '../src/sg-svg.js';
 import { createTrendChart } from '../src/charts.js';
 import { icon } from '../src/icons.js';
 import { MANEUVERS, RULES, OP_TABS } from '../src/maneuvers.js';
+import { hhmm, timeOfDay } from '../src/clock.js';
 import { getMarketDay, dirText, lastPublishedHour, hourRange } from '../src/market.js';
 import { BSC_REGISTERS, BSC_RACK_REGISTERS, BSC_POLL_PLAN, rackAddr, BSC_DEVICE } from '../src/registers/lges-flex-bsc-jf1.js';
 import { PCS_REGISTERS, PCS_POLL_PLAN, PCS_DEVICE, hex } from '../src/registers/wattox-mpcs.js';
@@ -32,7 +33,6 @@ import { primeMarket } from '../src/adapter/market.js';
 const L = TOPO.limits;
 const $ = id => document.getElementById(id);
 const f = (v, d = 1) => Number.isFinite(v) ? (Math.round(v * 10 ** d) / 10 ** d).toFixed(d) : '—';
-const hhmm = s => `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const setHTML = (el, html) => { if (el && el._h !== html) { el.innerHTML = html; el._h = html; } };
 const store = { get(k, d) { try { const v = localStorage.getItem('gdpms.' + k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('gdpms.' + k, JSON.stringify(v)); } catch {} } };
@@ -150,7 +150,7 @@ const gate = createManualGate({ esc: v => esc(v), onChange: (k, on, what) => { s
 const gated = key => (gate.on(key) ? '' : `disabled title='${GATE_TITLE}'`);
 const devices = createDevicesView({ $, sim, gate });
 const market = createMarketView({ $ });
-const hist = createHistoryView({ $, fmtT: t => `${dmy(t)} ${hhmm(((t % 86400) + 86400) % 86400)}`, project: () => A.plant?.P?.id ?? 'GD',
+const hist = createHistoryView({ $, fmtT: t => `${dmy(t)} ${hhmm(t)}`, project: () => A.plant?.P?.id ?? 'GD',
   pcsFam: () => (TOPO.unit.pcsType === 'pe-bci' ? 'pe' : 'pcs'), mvId: () => TOPO.mvDeviceId ?? 'DEMO-MV-1' });
 const home = createHomeView({ $, plants, market, open: pi => { activate(pi, 0); go('plant'); } });
 const plantView = createPlantView({ $ });
@@ -728,7 +728,7 @@ function runCmd(kind) {
   else if (kind === 'maintEnter' || kind === 'maintExit') r = sim.command({ type: kind, unit: F.unit });
   else if (kind === 'calSchedule' || kind === 'calCancel') {
     const s = sim.getState(); let at = s.t;
-    if (F.calWhen === 'at') { const [h, mi] = F.calTime.split(':').map(Number); at = Math.floor(s.t / 86400) * 86400 + h * 3600 + mi * 60; if (at < s.t) at += 86400; }
+    if (F.calWhen === 'at') { const [h, mi] = F.calTime.split(':').map(Number); at = s.t - timeOfDay(s.t) + h * 3600 + mi * 60; if (at < s.t) at += 86400; }
     r = F.cal.size ? sim.command({ type: kind, units: [...F.cal], at }) : { ok: false, reason: 'Select at least one group' };
   }
   F.confirm = false; F.msg = r.ok ? (kind === 'chgdis' && F.start === 'at' ? 'Scheduled – see Active program.' : 'Command accepted.') : `Rejected: ${r.reason}`;

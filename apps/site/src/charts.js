@@ -18,12 +18,13 @@
  *   series[].step = true draws a step line (status / setpoint values that change in jumps)
  *   cfg.unitLabel shows the unit above the y axis
  */
+import { hhmm } from './clock.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 const fmt = (v, d) => (Math.round(v * 10 ** d) / 10 ** d).toFixed(d);
 const SRC_CHIP = { reg: 'R', calc: 'Σ', nomap: '—', model: 'S' };
 const SRC_TXT = { reg: 'register', calc: 'PMS calculation', nomap: 'no register map', model: 'simulation only' };
 const escH = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const hhmm = s => `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 
 export function createTrendChart(host, cfg) {
   const H = cfg.height ?? 168, M = { l: 38, r: 10, t: (cfg.unitLabel ?? cfg.unit) ? 18 : 12, b: 22 };
