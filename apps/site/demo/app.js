@@ -225,12 +225,10 @@ function renderTopStat(s) {
 }
 /* ════════ project data strip ════════ */
 function renderPinfo(s, ps) {
-  const U = TOPO.unit, n = ps.groups, lay = ps.layout, sl = lay.src;
+  const lay = ps.layout, sl = lay.src;
   const it = (l, v, sub = '', src) => `<div><small>${l}</small><b>${src ? rv(v, src) : v}</b>${sub ? `<em>${sub}</em>` : ''}</div>`, u0 = s.units[0].n;
-  setHTML($('pinfo'), `<div class="pi-name"><b>${TOPO.name}</b><small>${TOPO.id} · ${TOPO.location}</small></div>` +
-    it('Connection', `${ps.connMW} MWe`, `POI 34.5 kV${lay.collector ? ' · ' + lay.collector : ''}`) +
-    it('Main source', sl.type === 'none' ? 'Standalone BESS' : `${SOURCE_TYPES[sl.type].short} ${f(sl.cap, 0)} ${sl.capUnit}`, sl.type === 'none' ? 'no generation' : `${sl.units} × ${f(sl.unitMVA, 1)} MVA · ${f(ps.src.p, 1)} MW now`, RS.model('project configuration (site config)')) +
-    it('BESS energy', `${f(n * U.containerMWh, 1)} MWh`, `${n} × ${U.container} ${f(U.containerMWh, 3)} MWh`) + it('PCS', `${n * 2} × ${f(U.pcsKVA / 1000, 3)} MVA`, `1725 kVA · ${ps.stations.length} BESS MV station${ps.stations.length > 1 ? 's' : ''}`) +
+  const source = sl.type === 'none' ? 'Standalone BESS' : `${SOURCE_TYPES[sl.type].short} ${f(sl.cap, 0)} ${sl.capUnit} · ${sl.units} × ${f(sl.unitMVA, 1)} MVA · ${f(ps.src.p, 1)} MW now`;
+  setHTML($('pinfo'), `<div class="pi-name"><b>${TOPO.name}</b><small>${TOPO.id} · ${TOPO.location}</small><span class="pi-tags"><em title="Connection">${ps.connMW} MWe · POI 34.5 kV${lay.collector ? ` · ${lay.collector}` : ''}</em><em title="Main source">${rv(source, RS.model('project configuration (site config)'))}</em></span></div>` +
     it('Plant POI', `${f(ps.poi, 1)} MW`, ps.layout.src.type !== 'none' && ps.control.mode === 'peak' ? `peak shaving ${ps.control.peakMW} MW` : 'manual · Charge / Discharge', (ps.layout.collector ? RS.nomap(`${ps.layout.collector} Q02 metering`, 'active power at the POI meter') : RS.calc('POI = ΣPCS active power × η − AUX (H03 meter map not supplied)', [RS.pcs(u0, 'A', 'pcs.p'), RS.aux('AUXM', `PM5340-${u0}`, 'auxm.active_power_total')]))) +
     it('Available now', `${f(ps.avD, 1)} / ${f(ps.avC, 1)} MW`, 'dis / chg at POI · groups in service', RS.calc('Σ min(PCS max, BSC limit) of available groups, minus losses and AUX', [RS.bsc(u0, 'A', 'bank.disLimit'), RS.bsc(u0, 'A', 'bank.chgLimit'), RS.pcs(u0, 'A', 'pcs.allowDis')])) + it('Dischargeable', `${f(ps.eDis, 1)} MWh`, `to SOC ${L.socMin} %`, RS.calc('Σ (SOC − 3.5 %) × bank energy × SOH', [RS.bsc(u0, 'A', 'bank.soc'), RS.bsc(u0, 'A', 'bank.soh')])) +
     it('AUX load', `${f(s.aux.kW, 1)} kW`, `${esc(TOPO.station.name.toLowerCase())}`, RS.nomap('AUX panel network analyzer (400 V)', 'total active power')) +
