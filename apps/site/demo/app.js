@@ -299,21 +299,21 @@ function renderDetail(s) {
   const u = s.units.find(x => x.n === ui.sel) ?? s.units[0];
   if (!u) { setHTML($('detail'), '<p class="dsub">No data.</p>'); return; }
   const st = u.status ?? { text: '—', sev: null };
-  const pos = (k, label, v, motor) => v == null ? `<div class="na"><small>${k} · ${label}</small><b>None</b></div>` : `<div class="${v === 'closed' ? '' : 'open'}"><small>${k} · ${label}${motor ? ' · M' : ''}</small><b>${POS_TEXT[v]}</b></div>`;
+  const pos = (k, label, v, motor) => u.noData ? `<div class="na"><small>${k} · ${label}</small><b>—</b></div>` : v == null ? `<div class="na"><small>${k} · ${label}</small><b>None</b></div>` : `<div class="${v === 'closed' ? '' : 'open'}"><small>${k} · ${label}${motor ? ' · M' : ''}</small><b>${POS_TEXT[v]}</b></div>`;
   const td = (v, sev) => `<td class="${sev ? 'sev-' + sev : ''}">${v}</td>`;
   const row = (l, fn, sf, src) => `<tr><td>${l}</td>${u.banks.map(b => td(src ? rv(fn(b), src(b)) : fn(b), sf ? sf(b) : '')).join('')}</tr>`;
   const bs = id => b => RS.bsc(u.n, b.id, id);
   const tsv = t => (t > L.tempMax ? 'alarm' : t < L.tempMin ? 'cold' : '');
   setHTML($('detail'), `
     <div class="dh"><h3>BESS#${u.n}${(() => { const pm = /^u\d+:(\w+)(?::(\w))?/.exec(tg); return pm ? ` · ${PART_TXT[pm[1]] ?? pm[1]}${pm[2] ? ' ' + pm[2] : ''}` : ''; })()}</h3>${tag(st.sev, st.text)}${detBtn(/^u\d+/.test(tg) ? tg : 'u' + u.n)}</div>
-    <p class="dsub">Feeder ${u.feeder} · position ${u.row + 1} · ${TOPO.unit.container} ${f(TOPO.unit.containerMWh, 3)} MWh · ${unitPcsText(TOPO.unit)} · TR ${trText(TOPO.unit)} ${TOPO.unit.trRatio}</p>
-    <div><div class="fh"><h4>RMU positions</h4><button type="button" class="btn sm" data-dlg="U${u.n}" ${gated('rmu:' + u.n)}>${icon('breaker', { size: 16 })}Operate MV Cell</button></div><div class="mgate-row">${gate.html('rmu:' + u.n, `BESS#${u.n} RMU`)}</div><div class="pos">${pos('H01', 'LBS', u.rmu.H01)}${pos('H02', 'CB', u.rmu.H02, true)}${pos('H03', 'LBS', u.rmu.H03)}<div class="${u.rmu.es ? 'earth' : ''}"><small>ES · Earth</small><b>${u.rmu.es ? 'Closed' : 'Open'}</b></div></div></div>
+    <p class="dsub">Feeder ${u.feeder ?? '—'} · position ${Number.isInteger(u.row) ? u.row + 1 : '—'} · ${TOPO.unit.container} ${f(TOPO.unit.containerMWh, 3)} MWh · ${unitPcsText(TOPO.unit)} · TR ${trText(TOPO.unit)} ${TOPO.unit.trRatio}</p>
+    <div><div class="fh"><h4>RMU positions</h4><button type="button" class="btn sm" data-dlg="U${u.n}" ${gated('rmu:' + u.n)}>${icon('breaker', { size: 16 })}Operate MV Cell</button></div><div class="mgate-row">${gate.html('rmu:' + u.n, `BESS#${u.n} RMU`)}</div><div class="pos">${pos('H01', 'LBS', u.rmu.H01)}${pos('H02', 'CB', u.rmu.H02, true)}${pos('H03', 'LBS', u.rmu.H03)}<div class="${u.rmu.es ? 'earth' : ''}"><small>ES · Earth</small><b>${u.noData ? '—' : u.rmu.es ? 'Closed' : 'Open'}</b></div></div></div>
     <div><h4>${TOPO.unit.pcsName}</h4><table class="dt"><thead><tr><th></th><th>State</th><th>P MW</th><th>AC V</th><th>${TOPO.unit.pcsPerUnit === 1 ? 'Module' : 'IGBT'} °C</th></tr></thead><tbody>
       ${u.pcs.map(p => `<tr><td>${pcsLabel(TOPO.unit, u.n, p.id)}</td>${td(rv(p.limited && isRun(p) ? 'Limited 50 %' : (PCS_TEXT[p.state] ?? '—').charAt(0) + (PCS_TEXT[p.state] ?? '').slice(1).toLowerCase(), RS.pcs(u.n, p.id, 'pcs.state')), p.state === 'fault' ? 'alarm' : p.limited && isRun(p) ? 'warn' : '')}<td>${rv(isRun(p) ? (p.state === 'chg' ? '−' : '') + f(Math.abs(p.pMW), 2) : '0.00', RS.pcs(u.n, p.id, 'pcs.p'))}</td><td>${rv(f(p.vac, 0), RS.pcs(u.n, p.id, 'pcs.vac'))}</td>${td(rv(f(p.igbtC, 0), RS.pcs(u.n, p.id, 'pcs.igbt')), p.igbtC >= 80 ? 'alarm' : '')}</tr>`).join('')}
     </tbody></table></div>
     <div><h4>Battery sections · Flex BSC</h4><table class="dt"><thead><tr><th></th><th>Bank A</th><th>Bank B</th></tr></thead><tbody>
-      ${row('BSC state (30036)', b => b.bscStateText, b => (b.bscState !== 3 ? 'warn' : ''), bs('bank.state'))}
-      ${row('Racks online (30038)', b => `${b.online} / ${TOPO.unit.racksPerBank}`, b => (b.online ? '' : 'warn'), bs('bank.online'))}
+      ${row('BSC state (30036)', b => b.bscStateText ?? '—', b => (b.bscState !== 3 ? 'warn' : ''), bs('bank.state'))}
+      ${row('Racks online (30038)', b => `${b.online ?? '—'} / ${TOPO.unit.racksPerBank}`, b => (b.online ? '' : 'warn'), bs('bank.online'))}
       ${row('SOC', b => f(b.soc) + ' %', null, bs('bank.soc'))}
       ${row('Rest time', b => (b.restSince != null ? mmss(s.t - b.restSince) : '—'), null, b => RS.calc('PMS rest timer from full charge / discharge', [RS.bsc(u.n, b.id, 'bank.soc')]))}
       ${row('SOH', b => f(b.soh) + ' %', b => (b.soh < L.sohInfo ? 'warn' : ''), bs('bank.soh'))}
@@ -1023,7 +1023,7 @@ function renderElecDlg(s, n) {
     h += `<section><h4>DC BUS#1 + DC BUS#2 · BSC-${n}A + BSC-${n}B</h4>
       <div class="eop-row"><div><small>DC switches CB-1 + CB-2</small><b class="${all(b => b.dcb === 'closed') ? '' : 'c-warn'}">${dcTxt}</b><em>DC current ${B.map(b => f(b.idc, 0) + ' A').join(' · ')}</em></div>
         <div class="row"><button type="button" class="btn sm btn-warn" data-eop="dcb:*:0" ${ro}>Open both</button><button type="button" class="btn sm" data-eop="dcb:*:1" ${ro}>Close both</button></div></div>
-      <div class="eop-row"><div><small>Rack contactors (MC+ / MC−) · both BSC</small><b class="${all(b => b.online === b.rk.length) ? '' : 'c-warn'}">${B.reduce((a, b) => a + b.online, 0)} / ${B.reduce((a, b) => a + b.rk.length, 0)} racks online</b><em>${B.map(b => `BSC-${n}${b.id} ${esc(b.bscStateText)}`).join(' · ')}</em></div>
+      <div class="eop-row"><div><small>Rack contactors (MC+ / MC−) · both BSC</small><b class="${all(b => b.online === b.rk.length) ? '' : 'c-warn'}">${B.some(b => b.online == null) ? '—' : B.reduce((a, b) => a + b.online, 0)} / ${B.reduce((a, b) => a + b.rk.length, 0)} racks online</b><em>${B.map(b => `BSC-${n}${b.id} ${esc(b.bscStateText ?? '—')}`).join(' · ')}</em></div>
         <div class="row"><button type="button" class="btn sm btn-warn" data-eop="mc:*:0" ${ro}>Open all</button><button type="button" class="btn sm" data-eop="mc:*:1" ${ro}>Close all</button></div></div></section>`;
     void some;
   }
@@ -1032,7 +1032,7 @@ function renderElecDlg(s, n) {
     h += `<section><h4>DC BUS#${i + 1} · BSC-${n}${b.id}</h4>
       <div class="eop-row"><div><small>DC switch CB-${i + 1}</small><b class="${b.dcb === 'closed' ? '' : 'c-warn'}">${b.dcb === 'closed' ? 'Closed' : 'Open'}</b><em>DC current ${f(b.idc, 0)} A</em></div>
         <div class="row"><button type="button" class="btn sm btn-warn" data-eop="dcb:${b.id}:0" ${ro}>Open</button><button type="button" class="btn sm" data-eop="dcb:${b.id}:1" ${ro}>Close</button></div></div>
-      <div class="eop-row"><div><small>Rack contactors (MC+ / MC−)</small><b class="${b.online ? '' : 'c-warn'}">${b.online} / ${b.rk.length} racks online</b><em>BSC ${esc(b.bscStateText)}${manual ? ' · manual mode' : ''}</em></div>
+      <div class="eop-row"><div><small>Rack contactors (MC+ / MC−)</small><b class="${b.online ? '' : 'c-warn'}">${b.online ?? '—'} / ${b.rk.length} racks online</b><em>BSC ${esc(b.bscStateText ?? '—')}${manual ? ' · manual mode' : ''}</em></div>
         <div class="row"><button type="button" class="btn sm btn-warn" data-eop="mc:${b.id}:0" ${ro}>Open all</button><button type="button" class="btn sm" data-eop="mc:${b.id}:1" ${ro}>Close</button></div></div>
       ${manual ? `<div class="eop-racks"><small>Manual mode · racks to close</small>${b.rk.map((r, k) => `<button type="button" class="chipb" data-erack="${b.id}:${k + 1}" aria-pressed="${sel.has(k + 1)}"><b>Rack#${r.no}</b><small>${r.mc ? 'closed' : 'open'}</small></button>`).join('')}</div>` : ''}</section>`;
   });

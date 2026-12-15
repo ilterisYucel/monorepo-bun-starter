@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SITE_TOPOLOGY, pcsLabel, trText, unitPcsText } from "../topology.js";
 import { PROJECTS, activateTopology, liveLayout } from "../projects.js";
 import { buildStationTopologies, stationPcsType } from "./topology.js";
-import { capPoi, earthedCells, storedEnergy } from "./live-plant.js";
+import { capPoi, earthedCells, placeholderUnit, storedEnergy } from "./live-plant.js";
 
 const template = JSON.parse(JSON.stringify(SITE_TOPOLOGY));
 const field = (pcs) => ({
@@ -67,5 +67,19 @@ describe("Kurulu saha değerleri — 4 konteyner, PE PCSK 4390, 14 MWe", () => {
     expect(e.eNow).toBeCloseTo(1.02);
     expect(e.eDis).toBeCloseTo(0.93);
     expect(e.eChg).toBeCloseTo(1.89);
+  });
+});
+
+describe("Telemetrisi gelmemiş ünite", () => {
+  const [topo] = buildStationTopologies(template, field(PE));
+
+  it("fider ve sıra topolojiden gelir, telemetri beklemez", () => {
+    expect(placeholderUnit(2, topo)).toMatchObject({ feeder: "A", row: 1, noData: true });
+    expect(placeholderUnit(3, topo)).toMatchObject({ feeder: "B", row: 0, noData: true });
+  });
+
+  it("topolojide olmayan üniteye fider uydurulmaz", () => {
+    expect(placeholderUnit(9, topo).feeder).toBeUndefined();
+    expect(placeholderUnit(9, undefined).row).toBeUndefined();
   });
 });

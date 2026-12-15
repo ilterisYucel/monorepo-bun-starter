@@ -15,6 +15,12 @@ import { SITE_TOPOLOGY } from "../topology.js";
 
 const POLL_MS = 2_000;
 
+/** Sorgu — ünitenin fider harfi ve fiderdeki sırası (telemetriden bağımsız, topolojiden). */
+function feederPlace(topo, n) {
+  const found = Object.entries(topo?.feeders ?? {}).find(([, def]) => def?.units?.includes(n));
+  return found ? { feeder: found[0], row: found[1].units.indexOf(n) } : {};
+}
+
 function emptyState(stationName, topo) {
   const unitNumbers = [
     ...(topo?.feeders?.A?.units ?? []),
@@ -40,6 +46,8 @@ function emptyState(stationName, topo) {
     earthing: { feeders: {} },
     units: unitNumbers.map((n) => ({
       n,
+      noData: true,
+      ...feederPlace(topo, n),
       banks: [
         { id: "A", racks: [], rk: [], sec: [], hot: false, restSince: null },
         { id: "B", racks: [], rk: [], sec: [], hot: false, restSince: null },
@@ -88,9 +96,15 @@ function mapLogs(logs) {
   });
 }
 
-function placeholderUnit(n) {
+/**
+ * Sorgu — telemetrisi henüz gelmemiş ünite. `noData` görünüme "değer yok" der:
+ * anahtar konumu / BSC durumu uydurulmaz, '—' basılır.
+ */
+export function placeholderUnit(n, topo) {
   return {
     n,
+    noData: true,
+    ...feederPlace(topo, n),
     banks: [
       { id: "A", racks: skeletonRacks("A"), rk: skeletonRacks("A"), sec: [], hot: false, restSince: null },
       { id: "B", racks: skeletonRacks("B"), rk: skeletonRacks("B"), sec: [], hot: false, restSince: null },
@@ -234,7 +248,7 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
         restSince: null,
       });
       merged.units = topoUnits.map((n) => {
-        const unit = byN.get(n) ?? placeholderUnit(n);
+        const unit = byN.get(n) ?? placeholderUnit(n, stationRef.topo);
         const banks = [0, 1].map((i) => {
           const bank = (unit.banks ?? [])[i] ?? emptyBank(i ? "B" : "A");
           // `racks` = sayı (max pack °C); `rk` nesne kalır (cihaz detayı).
