@@ -29,7 +29,7 @@ services:
       CONSUMER_TOKEN: ${HUB_CONSUMER_TOKEN:-dev-hub-consumer-token}
       # Yetim stream emniyet kemeri (5 dk → 60 sn): consumer/peer kopuşunda
       # slot en geç 1 dk'da serbest kalır (kill-test: hub/src/stream-lifecycle...).
-      HUB_STREAM_IDLE_MS: ${HUB_STREAM_IDLE_MS:-60000}
+      HUB_STREAM_IDLE_MS: ${HUB_STREAM_IDLE_MS:-5000}
       HUB_PEER_SESSION_COOKIE: ${HUB_PEER_SESSION_COOKIE:-container_session}
     ports:
       - "5009:5003"
@@ -242,6 +242,10 @@ services:
       FIELD_INTERNAL_API_TOKEN: ${FIELD_INTERNAL_API_TOKEN:-}
       HUB_CONSUMER_URL: ${HUB_CONSUMER_URL:-http://hub-servis:5003}
       HUB_CONSUMER_TOKEN: ${HUB_CONSUMER_TOKEN:-dev-hub-consumer-token}
+      # Hub stream yükü: maxStreams=16 tavanı — açılma sıklığı düşürülür.
+      HUB_PULL_INTERVAL_MS: ${HUB_PULL_INTERVAL_MS:-5000}
+      HUB_ALARM_INTERVAL_MS: ${HUB_ALARM_INTERVAL_MS:-10000}
+      HUB_PULL_PARALLEL: ${HUB_PULL_PARALLEL:-2}
       # EMS domain: istasyon/fider/ünite topolojisi (hub'a sızmaz).
       FIELD_TOPOLOGY_PATH: /app/config/topology.json
     ports:
