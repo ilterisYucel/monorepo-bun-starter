@@ -1,3 +1,4 @@
+import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
 import type {
   HubAccessRequest,
   HubPeerSummary,
@@ -5,6 +6,40 @@ import type {
   HubSessionResult,
   IHubTunnelPort,
 } from "../../domain/ports/hub-tunnel";
+
+/**
+ * Sıkıştırılmış yanıt gövdesini şeffafça açar (fetch'e elle Accept-Encoding
+ * verildiğinde runtime otomatik açmaz). Bilinmeyen kodlama/başlıksız mock
+ * yanıt olduğu gibi döner.
+ */
+async function decodeBody(response: Response): Promise<Response> {
+  const encoding = response.headers?.get?.("content-encoding")?.toLowerCase() ?? "";
+  if (encoding === "" || encoding === "identity") return response;
+  if (encoding !== "gzip" && encoding !== "x-gzip" && encoding !== "br" && encoding !== "deflate") {
+    return response;
+  }
+  const raw = new Uint8Array(await response.arrayBuffer());
+  let bytes = raw;
+  try {
+    bytes =
+      encoding === "br"
+        ? brotliDecompressSync(raw)
+        : encoding === "deflate"
+          ? inflateSync(raw)
+          : gunzipSync(raw);
+  } catch {
+    // Runtime (Bun fetch) gövdeyi zaten otomatik açmış olabilir; ham gövdeyi koru.
+    bytes = raw;
+  }
+  const headers = new Headers(response.headers);
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  return new Response(bytes, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 /** Hub-servis consumer client yapılandırması. */
 export interface HubConsumerClientConfig {
@@ -66,18 +101,20 @@ export class HubConsumerClient implements IHubTunnelPort {
     const url = `${this.baseUrl}/peers/${encodeURIComponent(request.peerId)}/services/${encodeURIComponent(request.serviceId)}${path}`;
     // Kaybolan yanıt stream slotunu süresiz tutmasın: çağıranın sinyali varsa onu,
     // yoksa kendi zaman aşımını uygula (iptal, hub tarafındaki stream'i serbest bırakır).
-    return this.fetchImpl(url, {
+    const response = await this.fetchImpl(url, {
       method: request.method ?? "GET",
       headers: this.headers(request.headers),
       body: request.body,
       signal: request.signal ?? AbortSignal.timeout(this.timeoutMs),
     });
+    return decodeBody(response);
   }
 
   private headers(extra?: Record<string, string>): Record<string, string> {
     return {
       authorization: `Bearer ${this.token}`,
       "content-type": "application/json",
+      "accept-encoding": "gzip, br",
       ...extra,
     };
   }
@@ -86,11 +123,13 @@ export class HubConsumerClient implements IHubTunnelPort {
     path: string,
     init?: { method?: string; body?: string },
   ): Promise<T> {
-    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      method: init?.method ?? "GET",
-      headers: this.headers(),
-      body: init?.body,
-    });
+    const response = await decodeBody(
+      await this.fetchImpl(`${this.baseUrl}${path}`, {
+        method: init?.method ?? "GET",
+        headers: this.headers(),
+        body: init?.body,
+      }),
+    );
     if (!response.ok) throw new HubConsumerError(path, response.status);
     return (await response.json()) as T;
   }

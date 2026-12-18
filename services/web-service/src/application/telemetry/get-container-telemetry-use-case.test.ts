@@ -16,6 +16,8 @@ function makePort(overrides: Partial<IContaTelemetryPort> = {}): IContaTelemetry
     latestQuery: vi.fn(async () => []),
     historical: vi.fn(async () => []),
     allHistorical: vi.fn(async () => ({ "c-1": TELEMETRY })),
+    history: vi.fn(async () => []),
+    allHistory: vi.fn(async () => ({ "c-1": [] })),
     connectionStatus: () => new Map(),
     lastSeenAt: () => undefined,
     ...overrides,

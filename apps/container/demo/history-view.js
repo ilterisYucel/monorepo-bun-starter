@@ -26,7 +26,7 @@ export const FAMILIES = {
   hvac: { label: 'HVAC', regs: withCatalog('hvac', HVAC_REGISTERS).filter(keep) },
   dcm: { label: 'DC energy meter', regs: withCatalog('dcm', AUX_REGISTERS.filter(r => r.fam === 'DCM')).filter(keep) },
 };
-export const RANGES = [['1h', 'Last hour', 3600], ['6h', '6 hours', 6 * 3600], ['24h', '24 hours', 86400], ['7d', '7 days', 7 * 86400], ['30d', '30 days', 30 * 86400]];
+export const RANGES = [['1h', 'Last hour', 3600], ['6h', '6 hours', 6 * 3600], ['24h', '24 hours', 86400], ['7d', '7 days', 7 * 86400], ['30d', '30 days', 30 * 86400], ['90d', '90 days', 90 * 86400], ['1y', '1 year', 365 * 86400]];
 export const RES = [['raw', 'Raw (5 s)', 5, 'hypertable'], ['1m', '1 minute', 60, '_1m'], ['15m', '15 minutes', 900, '_15m'], ['1h', '1 hour', 3600, '_1h'], ['1d', '1 day', 86400, '_1h → 1 day']];
 const MAXPTS = 3000, MAXSER = 12;
 const COLORS = ['#2563eb', '#d97706', '#059669', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c', '#4f46e5', '#0d9488', '#a16207'];
@@ -152,7 +152,7 @@ export function createHistoryView({ $, fmtT, project, types = ['bsc', 'pcs', 'hv
     const chips = units.map(n => `<div class="hs-dr"><b>${esc(unitName(n))}</b>${devCols.map(x => `<button type="button" class="chipb sm" data-hsdev="${n}:${x}" aria-pressed="${H.devs.has(n + ':' + x)}">${x}</button>`).join('')}</div>`).join('');
     const groups = [...new Set(fam.regs.map(x => x.prio ?? 'register'))];  // poll groups first, 'vendor map' / 'vendor setting' last (catalog order)
     const opt = groups.map(g => `<optgroup label="${esc(g.charAt(0).toUpperCase() + g.slice(1))}">${fam.regs.filter(x => (x.prio ?? 'register') === g).map(x => `<option value="${x.id}" ${x.id === r.id ? 'selected' : ''}>${esc(codeOf(H.fam, x))} · ${esc(x.name)}${x.unit ? ' · ' + esc(x.unit) : ''}</option>`).join('')}</optgroup>`).join('');
-    const sql = L?.name && !r.doc ? `SELECT ${H.res === 'raw' ? 'timestamp, value' : `bucket, avg_value`}\n  FROM ${L.table}${H.res === 'raw' ? '' : H.res === '1d' ? '_1h' : '_' + H.res}\n WHERE name = '${L.name}' AND ${H.res === 'raw' ? 'timestamp' : 'bucket'} > now() - interval '${H.range.replace('h', ' hours').replace('d', ' days')}'${H.res === '1d' ? "\n -- re-bucketed: time_bucket('1 day', bucket)" : ''};` : '';
+    const sql = L?.name && !r.doc ? `SELECT ${H.res === 'raw' ? 'timestamp, value' : `bucket, avg_value`}\n  FROM ${L.table}${H.res === 'raw' ? '' : H.res === '1d' ? '_1h' : '_' + H.res}\n WHERE name = '${L.name}' AND ${H.res === 'raw' ? 'timestamp' : 'bucket'} > now() - interval '${H.range.replace('h', ' hours').replace('d', ' days').replace('y', ' years')}'${H.res === '1d' ? "\n -- re-bucketed: time_bucket('1 day', bucket)" : ''};` : '';
     // side panel (selectors) is rebuilt only when the selection changes – never while a dropdown may be open; the chart refreshes every minute
     if (!$('hsSide')) $('hsBody').innerHTML = '<div class="hs-grid"><div id="hsSide"></div><div id="hsMain"></div></div>';
     const sideKey = [H.fam, H.reg, [...H.devs].join(','), H.rack, H.codeMsg ?? '', units.join(',')].join('|');

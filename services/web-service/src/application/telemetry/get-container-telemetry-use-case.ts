@@ -1,4 +1,5 @@
 import type { TelemetryData } from "@gd-monorepo/shared-types";
+import type { HistoryPoint } from "@gd-monorepo/core";
 import type {
   ContainerTelemetryWindow,
   IContaTelemetryPort,
@@ -40,5 +41,13 @@ export class GetContainerTelemetryUseCase {
   ): Promise<TelemetryData[]> {
     const results = await this.containers.allHistorical([containerId], params);
     return results[containerId] ?? [];
+  }
+
+  /** Toplu tarihsel history (CA-hızlandırmalı) — hata alan konteyner düşer. */
+  async history(
+    containerIds: string[],
+    params: ContainerTelemetryWindow,
+  ): Promise<Record<string, HistoryPoint[]>> {
+    return this.containers.allHistory(containerIds, params);
   }
 }

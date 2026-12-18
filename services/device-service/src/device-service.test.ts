@@ -285,6 +285,91 @@ describe("device-service T0.11 sözleşmesi (hata yolları + log)", () => {
       );
     });
 
+    it("gecikmiş offline yazımı, araya giren başarılı okumanın online durumunu EZMEZ (yarış)", async () => {
+      const device = fakeDevice({ read: vi.fn().mockRejectedValue(new Error("timeout")) });
+      const sql = mockSql();
+      const log = vi.fn();
+      let markLogged!: () => void;
+      let releaseLog!: () => void;
+      const logged = new Promise<void>((resolve) => { markLogged = resolve; });
+      const pendingLog = new Promise<void>((resolve) => { releaseLog = resolve; });
+      log.mockImplementationOnce(async () => {
+        markLogged();
+        await pendingLog;
+      });
+      log.mockResolvedValue(undefined);
+      const { service, capture } = buildService(device, {
+        sql,
+        logger: { log } as unknown as TamperLogger,
+      });
+      await service.start();
+
+      // Okuma hatası: handleReadFailure logger.log'u beklerken askıda kalır.
+      const firstFailure = capture.processor!(readJob() as never);
+      await logged;
+
+      // Araya giren başarılı okuma: markOnline DB'ye online yazar.
+      (device.read as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { name: "Voltage", value: 220, timestamp: new Date().toISOString(), deviceId: "bsc-1", description: "d", unit: "V" },
+      ]);
+      await capture.processor!(readJob() as never);
+
+      // İlk (gecikmiş) hata devam eder — offline yazımı ATLANMALI.
+      releaseLog();
+      await firstFailure;
+
+      const writes = (sql.execute as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+      const offlineWrites = writes.filter((q) => q.includes("UPDATE devices SET status = 'offline'"));
+      const onlineWrites = writes.filter((q) => q.includes("UPDATE devices SET status = 'online'"));
+      expect(onlineWrites).toHaveLength(1);
+      expect(offlineWrites).toHaveLength(0);
+      expect(log.mock.calls.map((c) => c[0].eventCode)).toEqual([
+        "modbus_read_failed",
+        "device_online",
+      ]);
+    });
+
+    it("online logu beklerken gelen yeni hata, gecikmiş online yazımını EZER", async () => {
+      const failing = fakeDevice({ read: vi.fn().mockRejectedValue(new Error("timeout")) });
+      const sql = mockSql();
+      const log = vi.fn().mockResolvedValue(undefined);
+      let markOnlineLogged!: () => void;
+      let releaseOnlineLog!: () => void;
+      const onlineLogged = new Promise<void>((resolve) => { markOnlineLogged = resolve; });
+      const pendingOnlineLog = new Promise<void>((resolve) => { releaseOnlineLog = resolve; });
+      log
+        .mockResolvedValueOnce(undefined) // ilk offline logu
+        .mockImplementationOnce(async () => {
+          markOnlineLogged();
+          await pendingOnlineLog;
+        });
+      const { service, capture } = buildService(failing, {
+        sql,
+        logger: { log } as unknown as TamperLogger,
+      });
+      await service.start();
+
+      await capture.processor!(readJob() as never); // offline
+      (failing.read as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { name: "Voltage", value: 220, timestamp: new Date().toISOString(), deviceId: "bsc-1", description: "d", unit: "V" },
+      ]);
+      const onlineRun = capture.processor!(readJob() as never);
+      await onlineLogged;
+
+      // Online logger'ı beklerken yeni hata gelir (offline geçişi yeniden başlar).
+      (failing.read as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("timeout-2"));
+      await capture.processor!(readJob() as never);
+
+      releaseOnlineLog();
+      await onlineRun;
+
+      const writes = (sql.execute as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+      expect(writes.filter((q) => q.includes("UPDATE devices SET status = 'online'"))).toHaveLength(0);
+      expect(
+        writes.filter((q) => q.includes("UPDATE devices SET status = 'offline'")).length,
+      ).toBeGreaterThanOrEqual(2);
+    });
+
     it("logger yoksa eski davranış korunur (console.warn)", async () => {
       const { service, capture } = buildService(fakeDevice());
       await service.start();
@@ -614,13 +699,13 @@ describe("device-service T0.11 sözleşmesi (hata yolları + log)", () => {
       const alarmSql = (sql.execute as ReturnType<typeof vi.fn>).mock.calls.filter(
         (c) => String(c[0]).includes("device_alarms"),
       );
-      // start() yalnızca DDL + resetAll çalıştırır — activate/deactivate YOK
+      // start() yalnızca DDL (CREATE + ALTER migration) + resetAll çalıştırır — activate/deactivate YOK
       expect(
         (sql.execute as ReturnType<typeof vi.fn>).mock.calls.some((c) =>
           String(c[0]).includes("INSERT INTO device_alarms"),
         ),
       ).toBe(false);
-      expect(alarmSql.length).toBeLessThanOrEqual(2);
+      expect(alarmSql.length).toBeLessThanOrEqual(3);
     });
 
     it("start() restart sonrası bayat aktifleri kapatır + dedup sıfırlar", async () => {

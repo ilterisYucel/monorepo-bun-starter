@@ -72,6 +72,15 @@ describe("fetchLiveSnapshot — canlı iki kaynak birleşimi", () => {
     expect(result.state.units[0].hvac).toHaveLength(1);
     expect(result.state.derived).toEqual({ ready: true, poiMW: 1.2 });
     expect(result.state.faults).toHaveLength(1);
+    const requested = request.mock.calls.map((call) => String(call[0]));
+    expect(
+      requested.some((path) => path.includes("/containers?fields=deviceId,name,value,unit,timestamp")),
+    ).toBe(true);
+    expect(
+      requested.some((path) =>
+        path.includes("/latest-per-name?fields=deviceId,name,value,unit,timestamp"),
+      ),
+    ).toBe(true);
   });
 
   it("stationKey yoksa ilk istasyon", async () => {

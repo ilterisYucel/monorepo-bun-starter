@@ -33,6 +33,9 @@ services:
       - -ceffective_cache_size=384MB
       - -cmaintenance_work_mem=64MB
       - -cmax_connections=50
+      # RevPi 5 (8 GB RAM): CA + kompresyon + retention policy job'ları aç kalmasın
+      - -cmax_worker_processes=16
+      - -ctimescaledb.max_background_workers=16
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
@@ -119,7 +122,7 @@ services:
       TIMESCALE_USER: postgres
       TIMESCALE_PASSWORD: password
       TIMESCALE_DATABASE: battery
-      TIMESCALE_RETENTION_AFTER: "24 hours"
+      TIMESCALE_RETENTION_AFTER: "${TIMESCALE_RETENTION_AFTER:-7 days}"
       TIMESCALE_COMPRESS_AFTER: "6 hours"
     depends_on:
       container-redis:
@@ -212,7 +215,7 @@ services:
       FIELD_INTERNAL_API_TOKEN: ${FIELD_INTERNAL_API_TOKEN:-}
       TIMESCALE_CHUNK_INTERVAL: "6 hours"
       TIMESCALE_COMPRESS_AFTER: "6 hours"
-      TIMESCALE_RETENTION_AFTER: "24 hours"
+      TIMESCALE_RETENTION_AFTER: "${TIMESCALE_RETENTION_AFTER:-7 days}"
     ports:
       - "${WEB_PORT}:5001"
     volumes:

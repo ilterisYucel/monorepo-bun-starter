@@ -1,4 +1,5 @@
 import type { TelemetryData } from "@gd-monorepo/shared-types";
+import type { HistoryPoint } from "@gd-monorepo/core";
 
 /**
  * Konteyner telemetri portu (domain) — SPEC WEB-SERVICE-KATMANLAMA UC-2/K10.
@@ -40,6 +41,16 @@ export interface IContaTelemetryPort {
     containerIds: string[],
     params: ContainerTelemetryWindow,
   ): Promise<Record<string, TelemetryData[]>>;
+  /** Tek konteyner tarihsel (CA-hızlandırmalı history ucu). */
+  history(
+    containerId: string,
+    params: ContainerTelemetryWindow,
+  ): Promise<HistoryPoint[]>;
+  /** Toplu tarihsel history — hata alan konteyner sonuçtan düşer. */
+  allHistory(
+    containerIds: string[],
+    params: ContainerTelemetryWindow,
+  ): Promise<Record<string, HistoryPoint[]>>;
   connectionStatus(): Map<string, ContainerConnectionState>;
   lastSeenAt(containerId: string): number | undefined;
 }

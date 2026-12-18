@@ -32,6 +32,31 @@ export interface DownsampleOptions {
   tag?: string;
 }
 
+/** Tarihsel (history) sorgu seçenekleri — bucket seviyesini adaptör seçer. */
+export interface HistoryOptions {
+  deviceId: string;
+  from: Date;
+  to: Date;
+  points?: number;
+  names?: string[];
+}
+
+/** Tarihsel bucket noktası — avg + min/max/last/count (Grafana benzeri). */
+export interface HistoryPoint {
+  deviceId: string;
+  name: string;
+  /** Bucket zamanı (ISO 8601). */
+  timestamp: string;
+  /** Bucket ortalaması (grafik ana değeri). */
+  value: number;
+  min?: number;
+  max?: number;
+  last?: number;
+  count?: number;
+  unit?: string;
+  tags?: Record<string, string>;
+}
+
 export interface ITimeseriesDatabase {
   /**
    * TelemetryData yazar (direkt)
@@ -49,6 +74,12 @@ export interface ITimeseriesDatabase {
   aggregate(query: AggregateQuery): Promise<{ bucket: Date; value: number }[]>;
 
   getDownsampledData(options: DownsampleOptions): Promise<TelemetryData[]>;
+
+  /**
+   * Tarihsel sorgu — CA/ham görünüm seçimini adaptör yapar. Dönen her nokta
+   * bucket ortalaması (`value`) + `min/max/last/count` taşır.
+   */
+  history(options: HistoryOptions): Promise<HistoryPoint[]>;
   /**
    * Son değeri getir
    */

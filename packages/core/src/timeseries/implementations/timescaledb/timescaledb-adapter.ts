@@ -7,7 +7,10 @@ import type {
   TimeSeriesQuery,
   AggregateQuery,
   DownsampleOptions,
+  HistoryOptions,
+  HistoryPoint,
 } from "../../interface";
+import { selectHistoryInterval } from "./materialized-view-manager";
 import type { TimescaleDBConfig } from "./timescaledb-config";
 
 import type { PoolClient } from "pg";
@@ -652,6 +655,99 @@ export class TimescaleDBAdapter implements ITimeseriesDatabase {
     );
 
     return telemetries;
+  }
+
+  /**
+   * Tarihsel sorgu — hedef bucket'a en yakın CA seviyesini kullanır; kısa
+   * pencereler (veya CA yoksa) ham tabloda `time_bucket` yapar. Tek SQL
+   * noktası burasıdır (presentation/use-case SQL bilmez).
+   */
+  async history(options: HistoryOptions): Promise<HistoryPoint[]> {
+    const { deviceId, from, to, points = 240, names } = options;
+    await this.ensureTableExists(deviceId);
+    const tableName = this.getTableName(deviceId);
+    const totalSeconds = Math.max(1, (to.getTime() - from.getTime()) / 1000);
+    const targetBucket = Math.max(1, Math.floor(totalSeconds / Math.max(1, points)));
+    const interval = selectHistoryInterval(targetBucket);
+    const bucketInterval = this.getBucketInterval(targetBucket);
+
+    const meta = await this.getOrFetchSeriesMeta(deviceId, from, to);
+    const selectedNames =
+      names && names.length > 0 ? names : [...new Set([...meta.values()].map((m) => m.name))];
+    if (selectedNames.length === 0) return [];
+
+    const params = [from, to, selectedNames];
+    const rawSql = `
+      SELECT
+        time_bucket('${bucketInterval}', timestamp) AS bucket,
+        name,
+        AVG(value) AS avg_value,
+        MIN(value) AS min_value,
+        MAX(value) AS max_value,
+        LAST(value, timestamp) AS last_value,
+        COUNT(*) AS sample_count
+      FROM ${tableName}
+      WHERE timestamp >= $1 AND timestamp <= $2 AND name = ANY($3)
+      GROUP BY 1, 2
+      ORDER BY bucket ASC
+    `;
+    const caSql = interval
+      ? `
+      SELECT
+        time_bucket('${bucketInterval}', bucket) AS bucket,
+        name,
+        AVG(avg_value) AS avg_value,
+        MIN(min_value) AS min_value,
+        MAX(max_value) AS max_value,
+        LAST(last_value, bucket) AS last_value,
+        SUM(sample_count) AS sample_count
+      FROM ${tableName}_${interval.name}
+      WHERE bucket >= $1 AND bucket <= $2 AND name = ANY($3)
+      GROUP BY 1, 2
+      ORDER BY bucket ASC
+    `
+      : undefined;
+
+    let result: { rows: Record<string, unknown>[] };
+    if (caSql !== undefined) {
+      try {
+        result = await this.pool.query(caSql, params);
+      } catch (err) {
+        console.warn(
+          `[TimescaleDB] history CA sorgusu basarisiz (${tableName}_${interval?.name}), ham tabloya dusuluyor:`,
+          err instanceof Error ? err.message : String(err),
+        );
+        result = await this.pool.query(rawSql, params);
+      }
+    } else {
+      result = await this.pool.query(rawSql, params);
+    }
+
+    const round = (v: unknown): number | undefined => {
+      const n = typeof v === "string" || typeof v === "number" ? Number(v) : Number.NaN;
+      return Number.isFinite(n) ? Number.parseFloat(n.toFixed(4)) : undefined;
+    };
+
+    const pointsOut: HistoryPoint[] = [];
+    for (const row of result.rows) {
+      const name = String(row.name);
+      const avg = round(row.avg_value);
+      if (avg === undefined) continue;
+      const series = meta.get(name);
+      pointsOut.push({
+        deviceId,
+        name,
+        timestamp: new Date(String(row.bucket)).toISOString(),
+        value: avg,
+        min: round(row.min_value),
+        max: round(row.max_value),
+        last: round(row.last_value),
+        count: round(row.sample_count),
+        unit: series?.unit ?? "",
+        tags: series?.tags ?? {},
+      });
+    }
+    return pointsOut;
   }
 
   /**

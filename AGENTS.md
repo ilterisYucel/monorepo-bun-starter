@@ -62,10 +62,10 @@ Test kanıtları SPEC GWT/AK ve KAPANIŞ §A.2/§B'de yaşar (TESTING.md kaldır
 **Yeni modüller** (her yeni sınıf/modül/fonksiyon) **4 aşamalı iş akışıyla** geliştirilir — **2 doküman/modül** (SPEC + KAPANIŞ):
 
 ```
-1. SPEC            <plan-konumu>/<MODUL>-MIMARISI.md   — Plan aşaması (DeepSeek V4 Pro): kapsam, bileşenler, kontratlar,
+1. SPEC            docs/architecture/<MODUL>-MIMARISI.md — Plan aşaması (DeepSeek V4 Pro): kapsam, bileşenler, kontratlar,
                                                         FR-x gereksinimler, GWT kabul senaryoları, AK kabul kriterleri,
                                                         T görev listesi (kanonik format: `docs/architecture/SPEC-SABLONU.md`).
-                                                        Konum: `~/.opencode/plan/` (plan modu yalnız buraya yazar).
+                                                        Plan modu doğrudan `docs/**` ve `AGENTS-*.md` yazabilir.
                                                         → Developer ONAY KAPISI
 2. SÖZLEŞME + TEST Build aşaması (DeepSeek V4.1 Flash)  — Onaylı SPEC'i yeniden okur; JSDoc/tip sözleşmeleri +
                                                         unit/integration/e2e testleri (KIRMIZI; GWT'den türetilir).
@@ -75,11 +75,10 @@ Test kanıtları SPEC GWT/AK ve KAPANIŞ §A.2/§B'de yaşar (TESTING.md kaldır
                                                         güvenlik-kritik modüllerde ≥%90). → GEÇME KAPISI
 4. REVIEW           Reviewer (GLM-5.3, mode: all)      — Tab geçişiyle aynı bağlamda çalışır; `docs/architecture/<MODUL>-KAPANIS.md`
                                                         üretir (§A DOĞRULAMA + §B TEST KAPSAMI + Revizyon Geçmişi);
-                                                        sapmaları raporlar, karar vermez. Review geçince SPEC
-                                                        `docs/architecture/`'a taşınır.
+                                                        sapmaları raporlar, karar vermez. SPEC zaten `docs/architecture/`'dadır.
 ```
 
-- **SPEC konumu ve taşıma (MANDATORY):** SPEC önce plan-modu yazılabilir konuma yazılır (`~/.opencode/plan/<MODUL>-MIMARISI.md` veya repo içi `.opencode/plans/`); review geçtikten sonra `docs/architecture/<MODUL>-MIMARISI.md`'ye taşınır, plan konumunda kopya bırakılmaz.
+- **SPEC konumu (MANDATORY):** SPEC doğrudan `docs/architecture/<MODUL>-MIMARISI.md`'de yazılır/revize edilir; plan modu `docs/**` ve `AGENTS-*.md` yazma iznine sahiptir. `~/.opencode/plan/` veya `.opencode/plans/` kullanılmaz (eski kopyalar taşınmaz; tek doğruluk kaynağı repo içidir).
 
 - **Kapılar (gözlemlenebilir):** SPEC yoksa test yazılmaz; test yoksa implementasyon başlamaz; KAPANIŞ güncel değilse modül kapanmaz (PR merge edilmez). Geriye dönük zorunluluk YOK — kural yeni modüller ve dokunulan modüller için geçerlidir.
 - **SPEC onay kapısı (MANDATORY):** SPEC dokümanı yazıldıktan/revize edildikten sonra implementasyon **developer onayı BEKLER** — onay alınmadan test/implementasyon başlamaz. SPEC'i yazan ajan, developer'ı dokümanı incelemesi için **açıkça uyarır** (doküman yolu + "onay bekliyor" durumuyla); iş ancak developer onayı sonrası sürer.

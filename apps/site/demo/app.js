@@ -269,7 +269,7 @@ function kpis(s) {
   const mode = s.site.status !== 'Ready' ? 'site' : !P ? 'stby' : P.phase === 'rest' ? 'rest' : P.dir;
   const R = siteRest(s);
   const mval = { site: s.site.status, stby: 'Standby', rest: `Rest ${hms2(P?.phaseElapsed ?? 0)}`, chg: 'Charging', dis: 'Discharging' }[mode];
-  const msub = mode === 'site' ? 'Start-Up / Shut-Down' : mode === 'rest' && R ? (R.done ? `Rest time complete · ${f(s.params.restH, 1)} h` : `Rest time not complete · ${f(s.params.restH, 1)} h`) : P ? `${P.label} · ${P.scope.length} groups${P.phase === 'run' ? ` → ${f(P.target)} %` : ''}` : 'No active program';
+  const msub = mode === 'site' ? (s.site.reasons?.length ? s.site.reasons.slice(0, 2).join(' · ') : 'Start-Up / Shut-Down') : mode === 'rest' && R ? (R.done ? `Rest time complete · ${f(s.params.restH, 1)} h` : `Rest time not complete · ${f(s.params.restH, 1)} h`) : P ? `${P.label} · ${P.scope.length} groups${P.phase === 'run' ? ` → ${f(P.target)} %` : ''}` : 'No active program';
   const tile = (ic, l, v, e, sev = '', src) => `<div class="kpi ${sev}"><span class="ki">${ic}</span><div class="kt"><small>${l}</small><b>${src ? rv(v, src) : v}</b><em>${e}</em></div></div>`;
   const u0 = s.units[0].n, all2 = (id, txt) => RS.calc(`${txt} over ${s.units.length * 2} BSC`, [RS.bsc(u0, 'A', id)]);
   setHTML($('kpis'),
@@ -638,7 +638,7 @@ function updateForm(s) {
   if (m.key === 'startup') {
     const st = s.station;
     setHTML($('suCheck'), permList([
-      { label: 'Site status', ok: s.site.status === 'Ready', detail: `${s.site.status} since ${s.site.since != null ? hhmm(s.site.since) : '—'}` },
+      { label: 'Site status', ok: s.site.status === 'Ready', detail: `${s.site.status}${s.site.reasons?.length ? ` · ${s.site.reasons.slice(0, 2).join(' · ')}` : ''} since ${s.site.since != null ? hhmm(s.site.since) : '—'}` },
       { label: 'All devices online (heartbeats)', ok: true, detail: `${s.units.length * 2} BSC · ${s.units.length * 2} PCS · MV relays` },
       { label: 'AUX transformer analyzer', ok: Math.abs(s.aux.v - 400) < 40, detail: `${f(s.aux.v, 0)} V · ${f(s.aux.hz, 2)} Hz` },
       { label: 'MV grid (H03 metering)', ok: st.kV > 31 && st.kV < 38 && Math.abs(st.hz - 50) < 0.2, detail: `${f(st.kV, 2)} kV · ${f(st.hz, 2)} Hz` },
@@ -823,7 +823,7 @@ function groupChecks(u, s) {
 function renderReady(s) {
   const R = siteRest(s), rows = s.units.map(u => ({ u, g: groupChecks(u, s) })), nOk = rows.filter(x => x.g.ok).length, st = s.station;
   const site = [
-    { k: 'Site status', ok: s.site.status === 'Ready', t: s.site.status },
+    { k: 'Site status', ok: s.site.status === 'Ready', t: s.site.status === 'Ready' ? s.site.status : `${s.site.status}${s.site.reasons?.length ? ` · ${s.site.reasons.slice(0, 2).join(' · ')}` : ''}` },
     { k: 'Grid at H03', ok: st.kV > 31 && st.kV < 38 && Math.abs(st.hz - 50) < 0.2, t: `${f(st.kV, 2)} kV · ${f(st.hz, 2)} Hz` },
     { k: 'Incomer H01', ok: st.H01 === 'closed', t: POS_TEXT[st.H01] },
     { k: 'AUX supply', ok: !!s.aux.live, t: s.aux.live ? `${f(s.aux.v, 0)} V` : s.aux.live === false ? 'no supply' : 'no data' },

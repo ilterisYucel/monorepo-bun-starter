@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { aggregatePlantSamples, bucketTs, energyTodayFromContainers, ownRows, pcsHistoryFromRows } from "./history.js";
+import { aggregatePlantSamples, bucketTs, energyTodayFromContainers, mergeTail, ownRows, pcsHistoryFromRows } from "./history.js";
 import { fieldIdFromPath } from "./field.js";
+
+describe("mergeTail — kuyruk tazeleme", () => {
+  it("aynı kovayı ezer, yeni kovayı ekler, sıralı döner", () => {
+    const base = [
+      { t: 100, soc: 50, aux: 10 },
+      { t: 160, soc: 51 },
+    ];
+    const tail = [
+      { t: 160, soc: 52, aux: 11 },
+      { t: 220, soc: 53 },
+    ];
+    expect(mergeTail(base, tail)).toEqual([
+      { t: 100, soc: 50, aux: 10 },
+      { t: 160, soc: 52, aux: 11 },
+      { t: 220, soc: 53 },
+    ]);
+  });
+});
 
 describe("bucketTs — bucket hizalama (SPEC K8)", () => {
   it("ISO zamanı adım sınırına indirger", () => {

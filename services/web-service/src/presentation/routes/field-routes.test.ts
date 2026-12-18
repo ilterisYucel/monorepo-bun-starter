@@ -66,6 +66,8 @@ function makeProxy(): IContainerProxy {
     pushConfigUpdate: vi.fn(),
     historical: vi.fn().mockResolvedValue([]),
     allHistorical: vi.fn().mockResolvedValue({}),
+    history: vi.fn().mockResolvedValue([]),
+    allHistory: vi.fn().mockResolvedValue({}),
     start: vi.fn(),
     stop: vi.fn(),
   } as unknown as IContainerProxy;
@@ -209,6 +211,53 @@ describe("field-routes karakterizasyon (mevcut davranış)", () => {
     expect(proxy.containerIds).toHaveBeenCalled();
   });
 
+  it("GET /:fieldId/containers?fields=... — satırlar projekte edilir, parametresiz tam yanıt", async () => {
+    const row = {
+      deviceId: "BSC-1",
+      name: "BSC SOC",
+      value: 55,
+      unit: "%",
+      timestamp: "2026-12-03T10:00:00Z",
+      description: "SOC",
+      tags: { device_id: "BSC-1", container_id: "c-1" },
+    };
+    const app = Fastify();
+    app.addHook("onRequest", (request, _reply, done) => {
+      (request as unknown as { user: User }).user = mockUser({ role: "admin" });
+      done();
+    });
+    await app.register(
+      async (fastify) => {
+        await fieldRoutes(fastify, {
+          db,
+          containers: {
+            execute: vi.fn().mockResolvedValue([
+              { containerId: "c-1", connectionStatus: "connected", latestTelemetry: [row] },
+            ]),
+          } as unknown as GetFieldContainersUseCase,
+          telemetry: new GetContainerTelemetryUseCase(proxy),
+        });
+      },
+      { prefix: "/api/fields" },
+    );
+
+    const projected = await app.inject({
+      method: "GET",
+      url: "/api/fields/f-1/containers?fields=deviceId,name,value",
+    });
+    expect(projected.statusCode).toBe(200);
+    expect(projected.json()).toEqual([
+      {
+        containerId: "c-1",
+        connectionStatus: "connected",
+        latestTelemetry: [{ deviceId: "BSC-1", name: "BSC SOC", value: 55 }],
+      },
+    ]);
+
+    const full = await app.inject({ method: "GET", url: "/api/fields/f-1/containers" });
+    expect(full.json()[0].latestTelemetry[0]).toEqual(row);
+  });
+
   it("GET /:fieldId/telemetry/latest — anahtarlar hub container id'leridir", async () => {
     const app = await buildApp({ user: mockUser({ role: "admin" }), db, proxy });
     const res = await app.inject({
@@ -217,6 +266,19 @@ describe("field-routes karakterizasyon (mevcut davranış)", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(Object.keys(res.json())).toEqual(["c-1"]);
+  });
+
+  it("GET /:fieldId/telemetry/history — use-case'ten gelen sözlüğü döner", async () => {
+    proxy.allHistory = vi.fn().mockResolvedValue({
+      "c-1": [{ deviceId: "BSC-1", name: "BSC SOC", value: 55, timestamp: "2026-12-18T10:00:00Z" }],
+    });
+    const app = await buildApp({ user: mockUser({ role: "admin" }), db, proxy });
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/fields/f-1/telemetry/history?from=2026-12-18T08:00:00Z&to=2026-12-18T12:00:00Z",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()["c-1"][0]).toMatchObject({ name: "BSC SOC", value: 55 });
   });
 
   it("containerProxy yoksa containers boş dizi döner", async () => {

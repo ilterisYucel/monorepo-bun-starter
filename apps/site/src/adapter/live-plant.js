@@ -9,6 +9,7 @@ import {
   fetchPcsHistory,
   fetchPlantSamples,
   mergeSamples,
+  mergeTail,
 } from "./history.js";
 import { attachFaultHistory } from "./snapshot.js";
 import { startProgram, stopProgram, getSiteParams, patchSiteParams } from "./site-params.js";
@@ -19,6 +20,7 @@ import { executeCommand } from "./commands.js";
 import { ackAlarm, resolveAlarm } from "./alarms.js";
 import { liveLayout, plantLayout } from "../projects.js";
 import { SITE_TOPOLOGY } from "../topology.js";
+import { siteStatus, SITE_STATUS } from "./site-status.js";
 
 const POLL_MS = 2_000;
 
@@ -41,7 +43,7 @@ function emptyState(stationName, topo) {
     adv: {},
     stationName,
     params: {},
-    site: { status: "unknown" },
+    site: { status: SITE_STATUS.NO_DATA, reasons: [] },
     aux: {},
     amb: undefined,
     trim: 0,
@@ -274,10 +276,23 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
       const now = new Date();
       const p2 = (v) => String(v).padStart(2, "0");
       merged.clock = `${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}`;
-      const ready = Boolean(merged.derived?.ready);
-      if (ready && siteSinceRef?.at === undefined) siteSinceRef.at = Math.floor(now.getTime() / 1000);
-      if (!ready && siteSinceRef) siteSinceRef.at = undefined;
-      merged.site = { status: ready ? "Ready" : "unknown", since: siteSinceRef?.at };
+      const site = siteStatus({
+        derived: merged.derived,
+        faults: merged.faults,
+        units: merged.units,
+        containerStatus: merged.containerStatus ?? {},
+        expectedContainers:
+          merged.expectedContainers ?? stationRef.topo?.containers ?? [],
+      });
+      if (site.status === SITE_STATUS.READY && siteSinceRef?.at === undefined) {
+        siteSinceRef.at = Math.floor(now.getTime() / 1000);
+      }
+      if (site.status !== SITE_STATUS.READY && siteSinceRef) siteSinceRef.at = undefined;
+      merged.site = {
+        status: site.status,
+        reasons: site.reasons,
+        since: siteSinceRef?.at,
+      };
       merged.faults = attachFaultHistory(merged.faults, logsRef?.logs ?? []);
       const restMap = new Map(
         (merged.derived?.rest?.units ?? []).map((x) => [x.unit, x]),
@@ -309,6 +324,14 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
       const socs = banks.map((b) => b.soc).filter((v) => typeof v === "number");
       const derived = state?.derived ?? {};
       const activeFaults = (state?.faults ?? []).filter((f) => f.state === "active").length;
+      const site = siteStatus({
+        derived: state?.derived,
+        faults: state?.faults ?? [],
+        units,
+        containerStatus: state?.containerStatus ?? {},
+        expectedContainers:
+          state?.expectedContainers ?? stationRef.topo?.containers ?? [],
+      });
       return {
         t: Math.floor(Date.now() / 1000),
         id: project.id,
@@ -322,7 +345,8 @@ function createLiveSim({ stationRef, stationName, project, historyRef, runsRef, 
         q: 0,
         kV: undefined,
         hz: undefined,
-        status: derived.ready ? "Ready" : "unknown",
+        status: site.status,
+        statusReasons: site.reasons,
         soc: socs.length ? socs.reduce((a, b) => a + b, 0) / socs.length : 0,
         soh: 0,
         ...storedEnergy(banks, SITE_TOPOLOGY.limits),
@@ -744,8 +768,17 @@ export function createLivePlant(config, baseTopology, onRefresh) {
         id: project.id,
         name: project.name,
         location: project.location ?? "—",
-        // Saha durumu — referans sözlüğü (Ready / Fault); hazırlık eksenleri backend'den.
-        status: faults > 0 ? "Fault" : derived.ready === true ? "Ready" : "Not ready",
+        // Saha durumu — tek kaynak: siteStatus (Ready / Fault / Not ready / No data).
+        status: siteStatus({
+          derived,
+          faults: refs.flatMap((r) => r.state?.faults ?? []),
+          units: refs.flatMap((r) => r.state?.units ?? []),
+          containerStatus: refs.reduce(
+            (acc, r) => ({ ...acc, ...(r.state?.containerStatus ?? {}) }),
+            {},
+          ),
+          expectedContainers: refs[0]?.topo?.containers ?? [],
+        }).status,
         kV: 34.5,
         hz: 50,
         auxKW: auxTotalKW(refs.map((r) => r.state?.aux?.kW)),
@@ -909,6 +942,27 @@ export function createLivePlant(config, baseTopology, onRefresh) {
       // geçmiş alınamadı — grafik boş kalır, canlı akış sürer
     }
   };
+  // Kuyruk tazeleme: son 10 dk'yı 10 sn'de bir çek, mevcut hist'in son
+  // kovalarını güncelle (tam 4h penceresi 60 sn'de bir kalır).
+  const refreshHistoryTail = async () => {
+    try {
+      const fieldId = await resolveFieldId();
+      if (!fieldId) return;
+      const units = plant.stations.flatMap((st) => st.topo?.units ?? []);
+      if (!units.length) return;
+      const to = new Date();
+      const from = new Date(to.getTime() - 10 * 60 * 1000);
+      const range = { from: from.toISOString(), to: to.toISOString(), points: 10 };
+      const [samples, auxSamples] = await Promise.all([
+        fetchPlantSamples({ fieldId, containerIds: units.map((n) => `container-${n}`), ...range }),
+        fetchAuxSamples({ deviceIds: auxDeviceIds(), ...range }),
+      ]);
+      const tail = mergeSamples(samples, auxSamples);
+      if (tail.length) historyRef.hist = mergeTail(historyRef.hist, tail);
+    } catch {
+      // kuyruk tazeleme başarısız — mevcut geçmiş korunur
+    }
+  };
   // Operasyon koşuları (backend) → program + sequence paneli (gerçek durum).
   const parseRunTime = (value) => {
     if (!value) return Date.now();
@@ -1003,12 +1057,14 @@ export function createLivePlant(config, baseTopology, onRefresh) {
   void refreshPcsHistory();
   const timer = setInterval(() => void refresh(), POLL_MS);
   const historyTimer = setInterval(() => void refreshHistory(), 60_000);
+  const historyTailTimer = setInterval(() => void refreshHistoryTail(), 10_000);
   const runsTimer = setInterval(() => void refreshRuns(), 5_000);
   const logsTimer = setInterval(() => void refreshLogs(), 15_000);
   const energyTimer = setInterval(() => void refreshEnergy(), 120_000);
   const pcsHistTimer = setInterval(() => void refreshPcsHistory(), 60_000);
   if (typeof timer?.unref === "function") timer.unref();
   if (typeof historyTimer?.unref === "function") historyTimer.unref();
+  if (typeof historyTailTimer?.unref === "function") historyTailTimer.unref();
   if (typeof runsTimer?.unref === "function") runsTimer.unref();
   if (typeof logsTimer?.unref === "function") logsTimer.unref();
   if (typeof energyTimer?.unref === "function") energyTimer.unref();

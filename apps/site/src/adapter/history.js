@@ -25,7 +25,7 @@ export async function fetchSeries({ lineage, from, to, points }) {
       points: String(points),
       names: lineage.name,
     });
-    const data = await request(`/api/unified/telemetry/downsampled?${q}`);
+    const data = await request(`/api/unified/telemetry/history?${q}`);
     return ownRows(data?.telemetries, lineage.dev.id);
   }
   const fieldId = await resolveFieldId();
@@ -33,7 +33,7 @@ export async function fetchSeries({ lineage, from, to, points }) {
   const q = new URLSearchParams({ from, to, points: String(points), containerIds: lineage.dev.db });
   q.set("names", lineage.name);
   const data = await request(
-    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/downsampled?${q}`,
+    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/history?${q}`,
   );
   return ownRows(data?.[lineage.dev.db], lineage.dev.id);
 }
@@ -73,7 +73,7 @@ export async function fetchPlantSamples({ fieldId, containerIds, from, to, point
     names: names.join(","),
   });
   const containers = await request(
-    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/downsampled?${q}`,
+    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/history?${q}`,
   ).catch(() => ({}));
   return aggregatePlantSamples(containers);
 }
@@ -82,7 +82,7 @@ export async function fetchPlantSamples({ fieldId, containerIds, from, to, point
 async function fetchAuxRows({ deviceIds, name, from, to, points }) {
   if (!deviceIds?.length) return [];
   const q = new URLSearchParams({ deviceIds: deviceIds.join(","), from, to, points: String(points), names: name });
-  const data = await request(`/api/unified/telemetry/downsampled?${q}`).catch(() => null);
+  const data = await request(`/api/unified/telemetry/history?${q}`).catch(() => null);
   return (data?.telemetries ?? []).filter((row) => deviceIds.includes(row.deviceId) && row.name === name);
 }
 
@@ -109,6 +109,15 @@ export function mergeSamples(a, b) {
   const byT = new Map(a.map((x) => [x.t, x]));
   for (const x of b) byT.set(x.t, { ...byT.get(x.t), ...x });
   return [...byT.values()].sort((x, y) => x.t - y.t);
+}
+
+/**
+ * Sorgu — kuyruk (tail) örneklerini mevcut geçmişe işler: aynı kova ezilir,
+ * yeni kovalar eklenir, sonuç zaman sıralıdır. Tam pencereyi tazelemeden
+ * grafiğin sağ ucunu güncel tutmak için kullanılır.
+ */
+export function mergeTail(base, tail) {
+  return mergeSamples(base ?? [], tail ?? []);
 }
 
 /** Sorgu — gün başından beri AUX tüketimi (MWh; analizörün enerji sayacından). */
@@ -195,7 +204,7 @@ export async function fetchEnergyToday({ fieldId, containerIds, from, to }) {
     names: "Active Energy Delivered,Active Energy Received",
   });
   const containers = await request(
-    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/downsampled?${q}`,
+    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/history?${q}`,
   ).catch(() => ({}));
   return energyTodayFromContainers(containers);
 }
@@ -248,7 +257,7 @@ export async function fetchPcsHistory({ pcsIds, from, to, points = 240 }) {
       "Module 4 Max Temperature",
     ].join(","),
   });
-  const data = await request(`/api/unified/telemetry/downsampled?${q}`).catch(() => null);
+  const data = await request(`/api/unified/telemetry/history?${q}`).catch(() => null);
   return pcsHistoryFromRows(data?.telemetries ?? []);
 }
 

@@ -20,8 +20,8 @@
 import { CONTAINER_CONFIGS } from './ems-device-configs.js';
 import { PCS_TEL, PCS_BITS, PCS_CFG, MV_CFG } from './site-device-configs.js';
 
-export const STORAGE = { chunk: '6 h', compress: '1 day (segment by name)', retention: '90 days', aggs: ['_5s', '_1m', '_15m', '_1h'] };
-export const VIEW_RULE = '≤ 5 min raw · ≤ 1 h _5s · ≤ 1 day _1m · ≤ 7 days _15m · longer _1h';
+export const STORAGE = { chunk: '6 h', compress: '1 day (segment by name)', retention: '7 days', aggs: ['_1m', '_15m', '_1h', '_1d', '_1w', '_1mo', '_1y'] };
+export const VIEW_RULE = '≤ 1 d _1m · ≤ 7 d _15m · ≤ 30 d _1h · ≤ 90 d _1d · ≤ 1 y _1w · > 1 y _1mo (kısa aralık raw)';
 const FIELD_TAG = 'field_id';
 const table = id => 'device_' + id.toLowerCase().replace(/[^a-z0-9]/g, '_');
 const AUX_CFG = { IMD: 'imd-1', DCSW: 'cb-1', CPIO: 'control-panel-io-1', DCM: 'dc-output-1', FSS: 'fss-1' };
@@ -81,7 +81,7 @@ export function lineage(s) {
   const tags = [`${FIELD_TAG}`, t?.canonical ? `canonical: ${t.canonical}` : null, t?.rackId ? `rack_id: ${t.rackId}` : null, `device_id: ${d.id}`].filter(Boolean);
   const write = t?.deadband || t?.stale ? `deadband ${t.deadband ?? '—'}${t.stale ? ` · forced write every ${t.stale / 1000} s (maxStaleMs)` : ''}` : `every poll (${d.poll / 1000} s)`;
   const latest = d.tier === 'site' ? `GET /api/devices/${d.id}/latest` : `hub snapshot of ${d.db} · GET /api/fields/:fieldId/containers`;
-  const trend = d.tier === 'site' ? `GET /api/devices/${d.id}/downsampled?from&to` : `GET /api/fields/:fieldId/telemetry/downsampled (via hub → ${d.db})`;
+  const trend = d.tier === 'site' ? `GET /api/unified/telemetry/history?deviceIds=${d.id}&from&to` : `GET /api/fields/:fieldId/telemetry/history (via hub → ${d.db})`;
   const sql = name ? `SELECT timestamp, value, quality\n  FROM ${tb}\n WHERE name = '${name.replace(/'/g, "''")}'\n ORDER BY timestamp DESC LIMIT 1;` : null;
   return { dev: d, tel: t, table: tb, name, tags, write, latest, trend, sql };
 }

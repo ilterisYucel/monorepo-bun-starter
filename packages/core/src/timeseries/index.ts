@@ -8,6 +8,8 @@ export type {
   TimeSeriesQuery,
   AggregateQuery,
   DownsampleOptions,
+  HistoryOptions,
+  HistoryPoint,
 } from "./interface";
 export {
   TimescaleDBAdapter,

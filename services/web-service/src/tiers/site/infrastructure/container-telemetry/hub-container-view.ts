@@ -4,7 +4,7 @@ import type {
   ContainerObserver,
   IContainerProxy,
 } from "@gd-monorepo/platform-container-access";
-import type { DownsampleOptions } from "@gd-monorepo/core";
+import type { DownsampleOptions, HistoryPoint } from "@gd-monorepo/core";
 import type { HubAccessRequest } from "../../../../infrastructure/hub-tunnel";
 import { HubTtlCache } from "./hub-ttl-cache";
 import { SYSTEM_USER_HEADERS } from "../../../../infrastructure/hub-tunnel/system-headers";
@@ -229,6 +229,45 @@ export class HubContainerView implements IContainerProxy {
       }),
     );
     const out: Record<string, TelemetryData[]> = {};
+    for (const result of results) {
+      if (result.status === "fulfilled") out[result.value[0]] = result.value[1];
+    }
+    return out;
+  }
+
+  /** Tek konteyner tarihsel history (CA-hızlandırmalı uç). */
+  async history(
+    containerId: string,
+    params: Omit<DownsampleOptions, "deviceId">,
+  ): Promise<HistoryPoint[]> {
+    if (!this.presence.has(containerId)) return [];
+    const query = new URLSearchParams({
+      from: params.from.toISOString(),
+      to: params.to.toISOString(),
+      points: String(params.points ?? 240),
+    });
+    if (params.names !== undefined && params.names.length > 0) {
+      query.set("names", params.names.join(","));
+    }
+    const data = await this.fetchTelemetry(
+      containerId,
+      `/api/unified/telemetry/history?${query.toString()}`,
+    );
+    return (data as unknown as HistoryPoint[] | undefined) ?? [];
+  }
+
+  /** Toplu tarihsel history — hata alan konteyner sonuçtan düşer. */
+  async allHistory(
+    containerIds: string[],
+    params: Omit<DownsampleOptions, "deviceId">,
+  ): Promise<Record<string, HistoryPoint[]>> {
+    const results = await Promise.allSettled(
+      containerIds.map(async (containerId) => {
+        const rows = await this.history(containerId, params);
+        return [containerId, rows] as const;
+      }),
+    );
+    const out: Record<string, HistoryPoint[]> = {};
     for (const result of results) {
       if (result.status === "fulfilled") out[result.value[0]] = result.value[1];
     }

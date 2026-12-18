@@ -65,6 +65,7 @@ import type { RealtimeManager } from "../infrastructure/realtime/realtime-manage
 import type { IContainerProxy } from "@gd-monorepo/platform-container-access";
 import type { GetFieldContainersUseCase } from "../application/telemetry/get-field-containers-use-case";
 import type { GetContainerTelemetryUseCase } from "../application/telemetry/get-container-telemetry-use-case";
+import { GetTelemetryHistoryUseCase } from "../application/telemetry/get-telemetry-history-use-case";
 import type { ExecuteCommandUseCase } from "../application/commands/execute-command-use-case";
 import type { ListCatalogUseCase } from "../application/commands/list-catalog-use-case";
 import type { OperationRunsUseCase } from "../application/commands/operation-runs-use-case";
@@ -256,12 +257,14 @@ export class WebServiceServer {
     const logRepo = new LogRepository(deps.postgres);
     await logRepo.initialize();
 
+    const historyUseCase = new GetTelemetryHistoryUseCase(deps.timescale, registry);
     await this.app.register(unifiedRoutes, {
       prefix: "/api/unified",
       registry,
       timescale: deps.timescale,
       mvManager: deps.mvManager,
       postgres: deps.postgres,
+      historyUseCase,
     });
     await this.app.register(deviceRoutes, {
       prefix: "/api/unified",

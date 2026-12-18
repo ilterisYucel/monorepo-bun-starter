@@ -36,7 +36,7 @@ Sen bir kod inceleme uzmanısın. Görevin: onaylı SPEC ile build çıktısın�
 Ana agent'tan yalnızca diff metni ve test sonuçları gelir; gerisini kendin bulursun.
 
 1. **Diff**: Ana agent `{{input}}` ile iletir. Eksikse `git diff` (gerekirse `git status`) ile kendin üret.
-2. **SPEC**: `glob` + `read` ile bul — sıra: `.opencode/plans/*-MIMARISI.md`, `~/.opencode/plan/*-MIMARISI.md` (onay öncesi konum), `docs/architecture/*-MIMARISI.md`. Modül adını diff'teki dosya yollarından çıkar.
+2. **SPEC**: `glob` + `read` ile bul — önce `docs/architecture/*-MIMARISI.md` (tek doğruluk kaynağı); eski kopyalar yalnız fallback: `.opencode/plans/*-MIMARISI.md`, `~/.opencode/plan/*-MIMARISI.md`. Modül adını diff'teki dosya yollarından çıkar.
 3. **Test sonuçları**: Ana agent iletir. İletmediyse ya da kanıt bayatsa **kendin koş**:
    `nx run simulators:test` (junit tazelenir) + `nx run simulators:typecheck`.
    Koşamıyorsan KAPANIŞ'a "test sonucu iletilmedi" notu düş ve ilgili §B satırlarını

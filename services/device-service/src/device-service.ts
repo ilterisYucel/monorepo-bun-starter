@@ -114,6 +114,13 @@ export class DeviceService {
   private readonly logger: TamperLogger | undefined;
   private readonly offlineSince: Map<string, number>;
   private readonly lastReminderAt: Map<string, number>;
+  /**
+   * Geçiş nesli — offline/online DB yazımlarının yarışını önler.
+   * Her offline geçişi ve her online dönüşü bu sayacı artırır; gecikmiş
+   * (logger await'i sonrası çalışan) DB yazımı yalnız kendi nesli hâlâ
+   * güncelse uygulanır.
+   */
+  private readonly statusGeneration: Map<string, number>;
   private readonly alarmDetector: AlarmTransitionDetector;
   private readonly alarmRepository: AlarmStateRepository | undefined;
   private readonly ops: OpsLog;
@@ -141,6 +148,7 @@ export class DeviceService {
     this.logger = logger;
     this.offlineSince = new Map();
     this.lastReminderAt = new Map();
+    this.statusGeneration = new Map();
     this.alarmDetector = new AlarmTransitionDetector();
     this.alarmRepository = sql ? new AlarmStateRepository(sql) : undefined;
     this.writeFilter = new TelemetryWriteFilter();
@@ -523,6 +531,9 @@ export class DeviceService {
     const first = !this.offlineSince.has(deviceId);
     const now = Date.now();
     this.offlineSince.set(deviceId, now);
+    const generation = first
+      ? this.bumpStatusGeneration(deviceId)
+      : this.statusGeneration.get(deviceId);
 
     if (this.logger) {
       if (first) {
@@ -549,7 +560,14 @@ export class DeviceService {
       }
     }
 
-    if (first && this.sql) {
+    // Logger await'i sırasında bir sonraki okuma başarılı olup markOnline
+    // çalışmış olabilir; o zaman bu gecikmiş offline yazımı ATLANIR.
+    if (
+      first &&
+      this.sql &&
+      this.offlineSince.has(deviceId) &&
+      this.statusGeneration.get(deviceId) === generation
+    ) {
       try {
         await this.sql.execute(SET_DEVICE_OFFLINE, [deviceId]);
       } catch {
@@ -563,6 +581,7 @@ export class DeviceService {
     if (!this.offlineSince.has(deviceId)) return;
     this.offlineSince.delete(deviceId);
     this.lastReminderAt.delete(deviceId);
+    this.bumpStatusGeneration(deviceId);
 
     if (this.logger) {
       await this.logger.log({
@@ -573,13 +592,21 @@ export class DeviceService {
         context: { deviceId },
       });
     }
-    if (this.sql) {
+    // Logger await'i sırasında yeni bir okuma hatası geldiyse (offlineSince
+    // yeniden dolduysa) gecikmiş online yazımı offline'ı EZMEMELİ.
+    if (this.sql && !this.offlineSince.has(deviceId)) {
       try {
         await this.sql.execute(SET_DEVICE_ONLINE, [deviceId]);
       } catch {
         // best-effort
       }
     }
+  }
+
+  private bumpStatusGeneration(deviceId: string): number {
+    const next = (this.statusGeneration.get(deviceId) ?? 0) + 1;
+    this.statusGeneration.set(deviceId, next);
+    return next;
   }
 
   /** Logger varsa log'lar, yoksa console.warn (geriye uyumluluk). */

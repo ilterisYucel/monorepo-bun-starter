@@ -97,6 +97,9 @@ async function buildApp(deps: Deps = {}) {
         timescale: deps.timescale ?? makeTimescale(),
         mvManager: deps.mvManager ?? makeMv(),
         postgres: deps.postgres ?? makePostgres(),
+        historyUseCase: {
+          execute: vi.fn().mockResolvedValue([]),
+        } as never,
       });
     },
     { prefix: "/api/unified" },
@@ -387,5 +390,71 @@ describe("unified-routes — latest-per-name", () => {
       .mock.calls[0];
     expect(call?.[0]).toBe("bsc-1");
     expect(call?.[1]).toMatchObject({ windowMs: 60000, names: ["SOC"] });
+  });
+
+  it("fields projeksiyonu: istenen alanlar döner, tags/description düşer; parametresiz tam yanıt", async () => {
+    const row = {
+      deviceId: "PCS-1",
+      name: "Grid Active Power",
+      value: 12,
+      unit: "kW",
+      timestamp: "2026-12-03T10:00:00Z",
+      description: "Şebeke aktif gücü",
+      tags: { canonical: "power_kw", device_id: "PCS-1" },
+    };
+    const timescale = makeTimescale({
+      getLatestPerName: vi.fn().mockResolvedValue([row]),
+    });
+    const app = await buildApp({ timescale });
+
+    const projected = await app.inject({
+      method: "GET",
+      url: "/api/unified/telemetry/latest-per-name?fields=name,value",
+    });
+    expect(projected.statusCode).toBe(200);
+    expect(projected.json().telemetries).toEqual([{ name: "Grid Active Power", value: 12 }]);
+
+    const full = await app.inject({
+      method: "GET",
+      url: "/api/unified/telemetry/latest-per-name",
+    });
+    expect(full.json().telemetries[0]).toEqual(row);
+  });
+});
+
+describe("unified-routes — telemetry/history (CA-hızlandırmalı)", () => {
+  it("from/to zorunlu; geçersiz aralık 400", async () => {
+    const app = await buildApp();
+    const missing = await app.inject({ method: "GET", url: "/api/unified/telemetry/history" });
+    expect(missing.statusCode).toBe(400);
+    const bad = await app.inject({
+      method: "GET",
+      url: "/api/unified/telemetry/history?from=2026-12-18T10:00:00Z&to=2026-12-18T09:00:00Z",
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it("200 {telemetries} döner", async () => {
+    const app = await buildApp();
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/unified/telemetry/history?from=2026-12-18T08:00:00Z&to=2026-12-18T12:00:00Z&points=240",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ telemetries: [] });
+  });
+});
+
+describe("row-projection — alan projeksiyonu yardımcıları", () => {
+  it("bilinmeyen/boş fields undefined döner; bilinenler küme olur", async () => {
+    const { fieldProjection, projectTelemetryRow } = await import("./row-projection");
+    expect(fieldProjection(undefined)).toBeUndefined();
+    expect(fieldProjection("")).toBeUndefined();
+    expect(fieldProjection("foo,bar")).toBeUndefined();
+    const fields = fieldProjection("name,value,foo");
+    expect(fields && [...fields]).toEqual(["name", "value"]);
+    const row = { name: "x", value: 1, unit: "kW", tags: { a: "b" } };
+    expect(projectTelemetryRow(row, fields)).toEqual({ name: "x", value: 1 });
+    expect(projectTelemetryRow(row, undefined)).toBe(row);
   });
 });

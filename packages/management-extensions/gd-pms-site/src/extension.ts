@@ -542,18 +542,25 @@ export function computeStation(
   const availableChargeMW = minDefined(bscChgMw, pcsChgMw);
   const availableDischargeMW = minDefined(bscDisMw, pcsDisMw);
 
+  // Eksen semantiği üçlü: true | false | undefined (undefined = veri yok).
+  // "Veri yok" ile "anomali var" UI durum makinesinde ayrı ele alınır.
   const online = bscRows.map((rows) => number(rows, "Online Rack No"));
-  // BSC bu tier'da görünmüyorsa eksen "bilinmiyor" (undefined) — false değil.
-  const bscOnline = bscRows.length > 0 ? online.every((v) => (v ?? 0) > 0) : undefined;
+  const bscOnline =
+    station.bsc.length === 0 || online.some((v) => v === undefined)
+      ? undefined
+      : online.every((v) => (v ?? 0) > 0);
 
   const statuses = pcsRows.map((rows) => number(rows, "PCS Operation Status"));
-  const pcsReady = statuses.length > 0 && statuses.every((s) => s !== undefined && s !== 6);
+  const pcsReady =
+    station.pcs.length === 0 || statuses.some((s) => s === undefined)
+      ? undefined
+      : statuses.every((s) => s !== 6);
 
   const tMax = maxDefined(bscRows.map((rows) => number(rows, "Max Pack Temp")));
   const tMin = minDefined2(bscRows.map((rows) => number(rows, "Min Pack Temp")));
   const tempOk =
     tMax === undefined || tMin === undefined
-      ? false
+      ? undefined
       : tMax <= params.tempMaxC && tMin >= params.tempMinC;
 
   return {
@@ -564,7 +571,7 @@ export function computeStation(
     availableDischargeMW: round(availableDischargeMW),
     tMaxC: round(tMax),
     tMinC: round(tMin),
-    ready: bscOnline === true && pcsReady && tempOk,
+    ready: bscOnline === true && pcsReady === true && tempOk === true,
     axes: { bscOnline, pcsReady, tempOk },
     updatedAt: now,
   };

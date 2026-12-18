@@ -429,3 +429,121 @@ describe("TimescaleDBAdapter — chunk & çok-cihaz hata (Faz D)", () => {
     ).rejects.toThrow("device2 boom");
   });
 });
+
+describe("TimescaleDBAdapter — history (CA-hızlandırmalı, kademeli)", () => {
+  const metaRow = { name: "BSC SOC", unit: "%", tags: { canonical: "soc" } };
+
+  function historyPool(overrides: {
+    meta?: Record<string, unknown>[];
+    historyRows?: Record<string, unknown>[];
+    failCa?: boolean;
+  } = {}) {
+    const queries: { sql: string; params: unknown[] }[] = [];
+    const pool = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        queries.push({ sql, params: params ?? [] });
+        if (sql.includes("DISTINCT ON (name)")) {
+          return { rows: overrides.meta ?? [metaRow] };
+        }
+        if (sql.includes("FROM device_BSC_1_1m")) {
+          if (overrides.failCa) throw new Error("CA yok");
+          return {
+            rows: overrides.historyRows ?? [
+              {
+                bucket: "2026-08-13T10:00:00.000Z",
+                name: "BSC SOC",
+                avg_value: "55.4321",
+                min_value: "54.1",
+                max_value: "56.2",
+                last_value: "55.5",
+                sample_count: "60",
+              },
+            ],
+          };
+        }
+        if (sql.includes("FROM device_BSC_1\n") || sql.trim().startsWith("SELECT\n        time_bucket")) {
+          return {
+            rows: overrides.historyRows ?? [
+              {
+                bucket: "2026-08-13T10:00:00.000Z",
+                name: "BSC SOC",
+                avg_value: 50,
+                min_value: 49,
+                max_value: 51,
+                last_value: 50.5,
+                sample_count: 10,
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+      connect: vi.fn(),
+      on: vi.fn(),
+    };
+    return { pool: pool as never, queries };
+  }
+
+  it("4h/240 (~60s bucket) → 1m CA üzerinden time_bucket + LAST/AVG/min/max/count döner", async () => {
+    const { pool, queries } = historyPool();
+    const adapter = new TimescaleDBAdapter(makeConfig(), pool);
+    const out = await adapter.history({
+      deviceId: "BSC-1",
+      from: new Date("2026-08-13T07:00:00.000Z"),
+      to: new Date("2026-08-13T11:00:00.000Z"),
+      points: 240,
+      names: ["BSC SOC"],
+    });
+    const ca = queries.find((q) => q.sql.includes("FROM device_BSC_1_1m"));
+    expect(ca).toBeDefined();
+    expect(ca!.sql).toContain("AVG(avg_value)");
+    expect(ca!.sql).toContain("LAST(last_value, bucket)");
+    expect(ca!.sql).toContain("SUM(sample_count)");
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      deviceId: "BSC-1",
+      name: "BSC SOC",
+      timestamp: "2026-08-13T10:00:00.000Z",
+      value: 55.4321,
+      min: 54.1,
+      max: 56.2,
+      last: 55.5,
+      count: 60,
+      unit: "%",
+    });
+  });
+
+  it("kaç saniyelik kısa pencere → ham hypertable time_bucket", async () => {
+    const { pool, queries } = historyPool();
+    const adapter = new TimescaleDBAdapter(makeConfig(), pool);
+    const out = await adapter.history({
+      deviceId: "BSC-1",
+      from: new Date("2026-08-13T10:00:00.000Z"),
+      to: new Date("2026-08-13T10:01:00.000Z"),
+      points: 60,
+      names: ["BSC SOC"],
+    });
+    // bucket 1s < 60s → CA yok, ham sorgu
+    expect(queries.some((q) => q.sql.includes("FROM device_BSC_1_1m"))).toBe(false);
+    expect(out[0]!.value).toBe(50);
+  });
+
+  it("CA sorgusu hata verirse ham tabloya düşer (kademeli)", async () => {
+    const { pool, queries } = historyPool({ failCa: true });
+    const adapter = new TimescaleDBAdapter(makeConfig(), pool);
+    const out = await adapter.history({
+      deviceId: "BSC-1",
+      from: new Date("2026-08-13T07:00:00.000Z"),
+      to: new Date("2026-08-13T11:00:00.000Z"),
+      points: 240,
+      names: ["BSC SOC"],
+    });
+    const caIndex = queries.findIndex((q) => q.sql.includes("FROM device_BSC_1_1m"));
+    const rawIndex = queries.findIndex(
+      (q, i) => i > caIndex && q.sql.includes("AVG(value)"),
+    );
+    expect(caIndex).toBeGreaterThanOrEqual(0);
+    expect(rawIndex).toBeGreaterThan(caIndex);
+    expect(out[0]).toMatchObject({ value: 50, unit: "%" });
+  });
+});

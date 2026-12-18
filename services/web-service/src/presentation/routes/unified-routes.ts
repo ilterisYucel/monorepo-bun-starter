@@ -5,6 +5,8 @@ import type { ISqlDatabase } from "@gd-monorepo/core";
 import type { TelemetryData } from "@gd-monorepo/shared-types";
 import { DeviceRegistry } from "../../infrastructure/persistence/device-registry";
 import { loadDeviceConfig } from "../../infrastructure/config-loader";
+import { fieldProjection, projectTelemetryRow } from "./row-projection";
+import type { GetTelemetryHistoryUseCase } from "../../application/telemetry/get-telemetry-history-use-case";
 
 /** Grup anahtarı tag adı — SQL interpolasyonu güvenliği (enjeksiyon sınırı). */
 const TAG_KEY_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -16,6 +18,8 @@ export async function unifiedRoutes(
     timescale: ITimeseriesDatabase;
     mvManager: MaterializedViewManager;
     postgres: ISqlDatabase;
+    /** Tarihsel sorgu use-case'i (CA-hızlandırmalı). */
+    historyUseCase?: GetTelemetryHistoryUseCase;
   },
 ) {
   const { registry, timescale, mvManager, postgres } = options;
@@ -83,13 +87,15 @@ export async function unifiedRoutes(
    */
   fastify.get("/telemetry/latest-per-name", async (request, reply) => {
     await registry.refresh();
-    const { deviceIds, names, windowMs } = request.query as {
+    const { deviceIds, names, windowMs, fields } = request.query as {
       deviceIds?: string;
       names?: string;
       windowMs?: string;
+      fields?: string;
     };
     const ids = deviceIds ? deviceIds.split(",") : [];
     const nameFilter = names ? names.split(",") : undefined;
+    const projection = fieldProjection(fields);
     const parsedWindow = Number(windowMs);
     const targetWindowMs =
       Number.isFinite(parsedWindow) && parsedWindow > 0
@@ -106,9 +112,60 @@ export async function unifiedRoutes(
         }),
       ),
     );
+    const rows = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
     return reply.send({
-      telemetries: results.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
+      telemetries:
+        projection === undefined
+          ? rows
+          : rows.map((row) =>
+              projectTelemetryRow(row as unknown as Record<string, unknown>, projection),
+            ),
     });
+  });
+
+  /**
+   * Tarihsel sorgu (Grafana benzeri) — `from`/`to` zorunlu, `points` opsiyonel.
+   * Odak: tüm iş kuralı use-case'te, bucket/CA seçimi adaptörde; burada yalnız
+   * parametre doğrulama + çağrı vardır.
+   */
+  fastify.get("/telemetry/history", async (request, reply) => {
+    if (!options.historyUseCase) {
+      return reply.status(503).send({ error: "history_unavailable" });
+    }
+    const query = request.query as {
+      deviceIds?: string;
+      names?: string;
+      from?: string;
+      to?: string;
+      points?: string;
+    };
+    if (!query.from || !query.to) {
+      return reply.status(400).send({ error: "from ve to parametreleri gerekli" });
+    }
+    const from = new Date(query.from);
+    const to = new Date(query.to);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) {
+      return reply.status(400).send({ error: "geçersiz zaman aralığı" });
+    }
+    const parsedPoints = query.points !== undefined ? Number.parseInt(query.points, 10) : 240;
+    const points =
+      Number.isFinite(parsedPoints) && parsedPoints > 0
+        ? Math.min(5000, Math.max(1, parsedPoints))
+        : 240;
+    const deviceIds = query.deviceIds
+      ? query.deviceIds.split(",").map((id) => id.trim()).filter(Boolean)
+      : undefined;
+    const names = query.names
+      ? query.names.split(",").map((name) => name.trim()).filter(Boolean)
+      : undefined;
+    const telemetries = await options.historyUseCase.execute({
+      ...(deviceIds !== undefined && deviceIds.length > 0 ? { deviceIds } : {}),
+      ...(names !== undefined && names.length > 0 ? { names } : {}),
+      from,
+      to,
+      points,
+    });
+    return reply.send({ telemetries });
   });
 
   fastify.get("/telemetry/latest", async (request, reply) => {

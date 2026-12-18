@@ -140,28 +140,57 @@ export async function main() {
     siteFieldId: siteField?.fieldId,
   };
 
-  // Mevcut tüm cihazlar için retention, chunk ve compress ayarlarını uygula.
-  // Bu çağrı, TimescaleDB'nin hypertable'larına add_retention_policy,
-  // add_compression_policy ve set_chunk_time_interval komutlarını gönderir.
-  // Eğer politikalar zaten varsa (if_not_exists => true) tekrar eklenmez.
-  // Yalnızca container tier'da cihazlar vardır — boss/field tier'da `devices`
-  // tablosu yoktur (boş hata gürültüsü çıkarmamak için tier guard).
-  if (tier === "container") {
-    try {
-      const devices = await postgres.query<{ id: string }>(
-        "SELECT id FROM devices",
-      );
-      console.log(
-        `[run] ${devices.length} cihaz icin retention kontrol ediliyor...`,
-      );
-      await Promise.allSettled(
-        devices.map((d) => timescale.runRetention(d.id)),
-      );
-      console.log("[run] Retention politikasi kontrolu tamamlandi.");
-    } catch (err) {
-      console.error("[run] Retention kontrolu basarisiz (devam ediliyor):", err);
+  // Mevcut tüm cihazlar için retention, compression ve CA politikaları —
+  // server.start() sonrasında arka planda (health/startup bloklanmaz).
+  // Container + site tier'da cihaz tablosu vardır; boss/field'da yok (tier guard).
+  // Taze kurulumda web-service, device-service'in `devices` şemasını
+  // oluşturmasından önce açılabilir — kısa aralıkla bekle (en fazla ~60 sn).
+  const waitForDevices = async (): Promise<Array<{ id: string }>> => {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      try {
+        const devices = await postgres.query<{ id: string }>(
+          "SELECT id FROM devices",
+        );
+        if (devices.length > 0 || attempt === 19) return devices;
+      } catch {
+        // `devices` tablosu henüz yok — device-service şemayı kurunca tekrar dene
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 3000));
     }
-  }
+    return [];
+  };
+
+  const runPolicySweep = async (): Promise<void> => {
+    if (tier !== "container" && tier !== "site") return;
+    try {
+      const devices = await waitForDevices();
+      console.log(
+        `[run] ${devices.length} cihaz icin retention + CA politikasi kontrol ediliyor...`,
+      );
+      const results = await Promise.allSettled(
+        devices.map(async (d) => {
+          try {
+            await timescale.runRetention(d.id);
+            const tableName = `device_${d.id.replace(/[^a-zA-Z0-9_]/g, "_")}`;
+            await mvManager.ensureMaterializedViews(tableName);
+          } catch (err) {
+            console.warn(
+              `[run] ${d.id} retention/CA hatasi:`,
+              err instanceof Error ? err.message : String(err),
+            );
+            throw err;
+          }
+        }),
+      );
+      const failed = results.filter((r) => r.status === "rejected").length;
+      if (failed > 0) {
+        console.warn(`[run] ${failed}/${devices.length} cihaz politika/CA hatasi (detay yukarida)`);
+      }
+      console.log("[run] Retention + CA politikasi kontrolu tamamlandi.");
+    } catch (err) {
+      console.error("[run] Retention/CA kontrolu basarisiz (devam ediliyor):", err);
+    }
+  };
 
   let stopping = false;
   const shutdown = async (signal: string) => {
@@ -182,6 +211,7 @@ export async function main() {
   process.on("SIGINT", () => shutdown("SIGINT"));
 
   await server.start(deps);
+  void runPolicySweep();
 
   // Field tier: env'deki FIELD_ID için saha satırını seed et (ON CONFLICT
   // DO NOTHING) — elle POST /api/fields gerekmez. ensureSchema, server.start

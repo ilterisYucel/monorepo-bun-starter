@@ -129,7 +129,7 @@ describe("computeStation — türetilmiş değerler", () => {
     expect(payload.axes).toMatchObject({ pcsReady: false });
   });
 
-  it("veri yoksa güvenli varsayılan: ready=false", () => {
+  it("veri yoksa güvenli varsayılan: ready=false, eksenler 'bilinmiyor' (undefined)", () => {
     const payload = computeStation(
       { key: "bess1", bsc: ["BSC-1"], pcs: ["PCS-1"] },
       () => [],
@@ -137,6 +137,27 @@ describe("computeStation — türetilmiş değerler", () => {
     );
     expect(payload.ready).toBe(false);
     expect(payload.poiMW).toBeUndefined();
+    expect(payload.axes).toEqual({ bscOnline: undefined, pcsReady: undefined, tempOk: undefined });
+  });
+
+  it("eksik BSC satırı bscOnline'ı false değil undefined yapar (veri yok ≠ arıza)", () => {
+    const payload = computeStation(
+      { key: "bess1", bsc: ["BSC-1", "BSC-2"], pcs: ["PCS-1"] },
+      (id) => (id === "BSC-1" ? healthyBsc : id === "BSC-2" ? [] : healthyPcs),
+      params,
+    );
+    expect(payload.ready).toBe(false);
+    expect(payload.axes).toEqual({ bscOnline: undefined, pcsReady: true, tempOk: true });
+  });
+
+  it("eksik PCS satırı pcsReady'yi undefined yapar", () => {
+    const payload = computeStation(
+      { key: "bess1", bsc: ["BSC-1"], pcs: ["PCS-1"] },
+      (id) => (id.startsWith("BSC") ? healthyBsc : []),
+      params,
+    );
+    expect(payload.ready).toBe(false);
+    expect(payload.axes).toEqual({ bscOnline: true, pcsReady: undefined, tempOk: true });
   });
 
   it("BSC bu tier'da yoksa bscOnline 'bilinmiyor' (undefined) ve ready=false", () => {

@@ -76,6 +76,9 @@ services:
       - -ceffective_cache_size=768MB
       - -cmaintenance_work_mem=64MB
       - -cmax_connections=50
+      # Site sunucusu (128 GB RAM): policy job'ları için geniş worker havuzu
+      - -cmax_worker_processes=16
+      - -ctimescaledb.max_background_workers=16
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
@@ -165,7 +168,7 @@ services:
       TIMESCALE_USER: postgres
       TIMESCALE_PASSWORD: password
       TIMESCALE_DATABASE: battery
-      TIMESCALE_RETENTION_AFTER: "24 hours"
+      TIMESCALE_RETENTION_AFTER: "${TIMESCALE_RETENTION_AFTER:-7 days}"
       TIMESCALE_COMPRESS_AFTER: "6 hours"
     depends_on:
       site-redis:
@@ -238,7 +241,7 @@ services:
       MANEUVER_CONFIG_DIR: /app/maneuver-config
       TIMESCALE_CHUNK_INTERVAL: "6 hours"
       TIMESCALE_COMPRESS_AFTER: "6 hours"
-      TIMESCALE_RETENTION_AFTER: "24 hours"
+      TIMESCALE_RETENTION_AFTER: "${TIMESCALE_RETENTION_AFTER:-7 days}"
       FIELD_INTERNAL_API_TOKEN: ${FIELD_INTERNAL_API_TOKEN:-}
       HUB_CONSUMER_URL: ${HUB_CONSUMER_URL:-http://hub-servis:5003}
       HUB_CONSUMER_TOKEN: ${HUB_CONSUMER_TOKEN:-dev-hub-consumer-token}

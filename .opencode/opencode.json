@@ -3,7 +3,12 @@
   "agents": {
     "plan": {
       "model": "opencode-go/deepseek-v4-pro",
-      "description": "Planlama ve analiz modu - güçlü model ile SPEC tasarımı yapar"
+      "description": "Planlama ve analiz modu - güçlü model ile SPEC tasarımı yapar",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "edit", "resource": "docs/**", "effect": "allow" },
+        { "action": "edit", "resource": "AGENTS-*.md", "effect": "allow" }
+      ]
     },
     "build": {
       "model": "opencode-go/deepseek-v4.1-flash",
@@ -19,7 +24,7 @@
   "commands": {
     "kapanis": {
       "description": "KAPANIŞ dokümanı üret",
-      "template": "@reviewer Şu değişiklikleri incele ve KAPANIŞ.md üret. Diff: {{input}} — SPEC'i kendin bul (glob: .opencode/plans/*-MIMARISI.md, ~/.opencode/plan/*-MIMARISI.md, docs/architecture/*-MIMARISI.md)."
+      "template": "@reviewer Şu değişiklikleri incele ve KAPANIŞ.md üret. Diff: {{input}} — SPEC'i kendin bul (glob: docs/architecture/*-MIMARISI.md; eski kopyalar yalnız fallback: .opencode/plans/*-MIMARISI.md, ~/.opencode/plan/*-MIMARISI.md)."
     }
   }
 }

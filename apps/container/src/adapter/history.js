@@ -4,8 +4,6 @@
 import { request } from "./api.js";
 import { resolveFieldId } from "./field.js";
 
-const INTERVALS = new Set(["5s", "1m", "15m", "1h", "1d"]);
-
 /** Sorgu — zaman damgasını adım sınırına indirger (bucket hizalama). */
 export function bucketTs(timestamp, stepSeconds) {
   const ms = Date.parse(timestamp);
@@ -19,17 +17,17 @@ export function bucketTs(timestamp, stepSeconds) {
  * hub / field yolu YOK — tüm seriler yerel downsampled uçtan gelir (K8).
  * Hata yutulmaz; çağıran yakalar.
  */
-export async function fetchSeries({ lineage, from, to, interval, points }) {
+export async function fetchSeries({ lineage, from, to, points }) {
   if (!lineage?.dev || !lineage.name) return [];
   const q = new URLSearchParams({
+    deviceIds: lineage.dev.id,
+    names: lineage.name,
     from,
     to,
-    interval: INTERVALS.has(interval) ? interval : "auto",
-    registers: lineage.name,
   });
   if (points !== undefined) q.set("points", String(points));
-  const data = await request(`/api/unified/telemetry/${encodeURIComponent(lineage.dev.id)}?${q}`);
-  return data?.data ?? [];
+  const data = await request(`/api/unified/telemetry/history?${q}`);
+  return data?.telemetries ?? [];
 }
 
 
@@ -59,7 +57,7 @@ export async function fetchPlantSamples({ fieldId, containerIds, from, to, point
     names: names.join(","),
   });
   const containers = await request(
-    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/downsampled?${q}`,
+    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/history?${q}`,
   ).catch(() => ({}));
   return aggregatePlantSamples(containers);
 }
@@ -125,7 +123,7 @@ export async function fetchEnergyToday({ fieldId, containerIds, from, to }) {
     names: "Active Energy Delivered,Active Energy Received",
   });
   const containers = await request(
-    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/downsampled?${q}`,
+    `/api/fields/${encodeURIComponent(fieldId)}/telemetry/history?${q}`,
   ).catch(() => ({}));
   return energyTodayFromContainers(containers);
 }
@@ -173,7 +171,7 @@ export async function fetchPcsHistory({ pcsIds, from, to, points = 240 }) {
       "Reactor Temperature 1",
     ].join(","),
   });
-  const data = await request(`/api/unified/telemetry/downsampled?${q}`).catch(() => null);
+  const data = await request(`/api/unified/telemetry/history?${q}`).catch(() => null);
   return pcsHistoryFromRows(data?.telemetries ?? []);
 }
 

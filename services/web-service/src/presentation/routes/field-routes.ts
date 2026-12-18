@@ -3,6 +3,7 @@ import type { User } from "@gd-monorepo/shared-types";
 import type { ISqlDatabase } from "@gd-monorepo/core";
 import type { GetFieldContainersUseCase } from "../../application/telemetry/get-field-containers-use-case";
 import type { GetContainerTelemetryUseCase } from "../../application/telemetry/get-container-telemetry-use-case";
+import { fieldProjection, projectTelemetryRow } from "./row-projection";
 
 interface FieldRow {
   id: string;
@@ -88,8 +89,69 @@ export async function fieldRoutes(
       return reply.status(403).send({ error: "Bu sahaya erisim izniniz yok" });
     }
 
+    const query = request.query as { fields?: string };
+    const projection = fieldProjection(query.fields);
     const result = (await deps.containers?.execute()) ?? [];
-    return reply.send(result);
+    const shaped =
+      projection === undefined
+        ? result
+        : result.map((row) => ({
+            ...row,
+            latestTelemetry: (row.latestTelemetry ?? []).map((entry) =>
+              projectTelemetryRow(
+                entry as unknown as Record<string, unknown>,
+                projection,
+              ),
+            ),
+          }));
+    return reply.send(shaped);
+  });
+
+  fastify.get("/:fieldId/telemetry/history", async (request, reply) => {
+    const { fieldId } = request.params as { fieldId: string };
+    const query = request.query as {
+      from?: string;
+      to?: string;
+      points?: string;
+      containerIds?: string;
+      names?: string;
+    };
+    const user = (request as unknown as { user: User }).user;
+    if (!userCanAccessField(user, fieldId)) {
+      return reply.status(403).send({ error: "Bu sahaya erisim izniniz yok" });
+    }
+    if (!deps.telemetry) {
+      return reply.send({});
+    }
+    const fromDate = query.from
+      ? new Date(query.from)
+      : new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const toDate = query.to ? new Date(query.to) : new Date();
+    if (
+      Number.isNaN(fromDate.getTime()) ||
+      Number.isNaN(toDate.getTime()) ||
+      fromDate >= toDate
+    ) {
+      return reply.status(400).send({ error: "geçersiz zaman aralığı" });
+    }
+    const parsedPoints = query.points !== undefined ? Number.parseInt(query.points, 10) : 240;
+    const points =
+      Number.isFinite(parsedPoints) && parsedPoints > 0
+        ? Math.min(5000, Math.max(1, parsedPoints))
+        : 240;
+    const containerIds = query.containerIds
+      ? query.containerIds.split(",").map((id) => id.trim()).filter(Boolean)
+      : deps.telemetry.knownContainerIds();
+    const params = {
+      from: fromDate,
+      to: toDate,
+      points,
+      ...(query.names !== undefined
+        ? { names: query.names.split(",").map((n) => n.trim()).filter(Boolean) }
+        : {}),
+    };
+    const results = await deps.telemetry.history(containerIds, params);
+    return reply.send(results);
   });
 
   fastify.get("/:fieldId/telemetry/latest", async (request, reply) => {

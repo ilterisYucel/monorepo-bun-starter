@@ -123,6 +123,41 @@ describe("HubContainerView — hub relay HTTP", () => {
     await view.stop();
   });
 
+  it("history: CA-hızlandırmalı /telemetry/history ucunu çağırır", async () => {
+    const { view, accessFn } = setup(connected());
+    await view.start();
+    const rows = await view.history("c-1", {
+      from: new Date("2026-10-22T00:00:00.000Z"),
+      to: new Date("2026-10-22T01:00:00.000Z"),
+      points: 240,
+      names: ["BSC SOC"],
+    });
+    expect(rows).toEqual(TELEMETRY);
+    const req = accessFn.mock.calls[0]?.[0] as HubAccessRequest;
+    expect(req.path).toContain("/api/unified/telemetry/history");
+    expect(req.path).toContain("names=BSC+SOC");
+    await view.stop();
+  });
+
+  it("allHistory: hata alan konteyner sonuçtan düşer, başarılılar döner", async () => {
+    const { view } = setup(
+      [...connected("c-1"), { peerId: "c-2", peerType: "container", status: "connected" }],
+      async (request) => {
+        if (request.peerId === "c-2") return jsonResponse({ error: "boom" }, 500);
+        return jsonResponse({ telemetries: TELEMETRY });
+      },
+    );
+    await view.start();
+    const result = await view.allHistory(["c-1", "c-2"], {
+      from: new Date("2026-10-22T00:00:00.000Z"),
+      to: new Date("2026-10-22T01:00:00.000Z"),
+      points: 60,
+    });
+    expect(result["c-1"]).toEqual(TELEMETRY);
+    expect(result["c-2"]).toEqual([]);
+    await view.stop();
+  });
+
   it("allHistorical: hata alan konteyner sonuçtan düşer (kısmi başarı)", async () => {
     const { view } = setup(
       [...connected("c-1"), { peerId: "c-2", peerType: "container", status: "connected" }],

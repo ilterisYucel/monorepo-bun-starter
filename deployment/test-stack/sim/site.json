@@ -25,7 +25,8 @@
     }
   },
   "pcs": {
-    "perContainer": 2
+    "type": "pe-bci",
+    "perContainer": 1
   },
   "mv": {
     "stations": [

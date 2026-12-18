@@ -29,12 +29,14 @@ export class DataService {
           await this.timescale.write(job.telemetries);
         } catch (err) {
           // Açık 2 kapanışı (T0.11): telemetri ≠ log — log sızıntısı kaldırıldı.
-          // Sınır logu onFailed'da (tek log noktası); burada yalnızca retry
-          // tetiklenir (WRITE_TELEMETRY attempts:5 + dead-letter).
+          // Sınır logu onFailed'da (tek log noktası). WRITE_TELEMETRY politikası
+          // attempts:1'dir (platform-message-queue) — ilk hatada dead-letter.
+          // Gerçek DB/altyapı hatası cause olarak taşınır ve onFailed'da loglanır.
           throw new TransientError("telemetry_write_failed", "Telemetri yazma hatası", {
             context: {
               jobId: job.jobId,
               deviceIds: [...new Set(job.telemetries.map((t) => t.deviceId))],
+              cause: err instanceof Error ? err.message : String(err),
             },
             cause: err,
           });
@@ -58,6 +60,12 @@ export class DataService {
               jobId: job.jobId,
               deviceIds: [...new Set(job.telemetries.map((t) => t.deviceId))],
               error: String(err),
+              cause:
+                err instanceof Error && "cause" in err && err.cause !== undefined
+                  ? err.cause instanceof Error
+                    ? err.cause.message
+                    : String(err.cause)
+                  : undefined,
             },
           })
           .catch(() => undefined);

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { IMessageQueue, ITimeseriesDatabase, ISqlDatabase } from "@gd-monorepo/core";
 import { TamperLogger } from "tamper-logger";
+import { TransientError } from "@gd-monorepo/result";
 
 import { DataService } from "./data-service";
 
@@ -12,8 +13,8 @@ import { DataService } from "./data-service";
  * + Promise.allSettled ile sessiz yutma. T0.11 ile bu davranış BİLİNÇLİ kaldı:
  *
  * - Telemetri saf telemetridir — logType yoktur, system_logs'a yazım YOKTUR.
- * - write hatası: TransientError fırlatılır (retry: attempts 5 + dead-letter).
- * - Sınır logu: onFailed — tek log noktası, jobId + deviceId'ler bağlamda.
+ * - write hatası: TransientError fırlatılır (WRITE_TELEMETRY attempts:1 → dead-letter).
+ * - Sınır logu: onFailed — tek log noktası, jobId + deviceId'ler + gerçek cause bağlamda.
  * - Başarılı yazımlar asla loglanmaz.
  */
 
@@ -163,6 +164,35 @@ describe("DataService", () => {
       await expect(workerProcessor!(job)).rejects.toThrow();
     });
 
+    it("write hatası → TransientError altındaki gerçek cause'u context'te taşır", async () => {
+      (timescale.write as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error("connection terminated unexpectedly"),
+      );
+      const job = {
+        type: "WRITE_TELEMETRY" as const,
+        jobId: "w-3b",
+        telemetries: [
+          {
+            name: "Voltage",
+            description: "d",
+            value: 230,
+            unit: "V",
+            timestamp: new Date().toISOString(),
+            deviceId: "dev-1",
+          },
+        ],
+      };
+
+      await expect(workerProcessor!(job)).rejects.toMatchObject({
+        code: "telemetry_write_failed",
+        context: {
+          jobId: "w-3b",
+          deviceIds: ["dev-1"],
+          cause: "connection terminated unexpectedly",
+        },
+      });
+    });
+
     it("skips processing when service is stopped", async () => {
       await service.stop();
       const job = {
@@ -219,6 +249,32 @@ describe("DataService", () => {
       expect(input.category).toBe("app");
       expect(input.context.jobId).toBe("w-9");
       expect(input.context.deviceIds).toEqual(["dev-1"]);
+    });
+
+    it("onFailed altındaki gerçek cause'u (err.cause) bağlama yazar", async () => {
+      const log = vi.fn().mockResolvedValue(undefined);
+      service = new DataService(mq, timescale, sql, { log } as unknown as TamperLogger);
+      (mq.registerWorkerFor as ReturnType<typeof vi.fn>).mockImplementation(
+        (_type: string, _processor: (job: unknown) => Promise<unknown>, options?: { onFailed?: (job: unknown, err: Error) => void }) => {
+          onFailedHandler = options?.onFailed;
+        },
+      );
+      await service.start();
+
+      const job = {
+        type: "WRITE_TELEMETRY" as const,
+        jobId: "w-10",
+        telemetries: [{ deviceId: "dev-1" }],
+      };
+      const err = new TransientError("telemetry_write_failed", "Telemetri yazma hatası", {
+        cause: new Error("deadlock detected"),
+      });
+      onFailedHandler!(job, err);
+
+      expect(log).toHaveBeenCalledTimes(1);
+      const input = log.mock.calls[0][0];
+      expect(input.context.error).toBe("TransientError: Telemetri yazma hatası");
+      expect(input.context.cause).toBe("deadlock detected");
     });
 
     it("logger yoksa onFailed sessizdir (geriye uyumluluk)", async () => {

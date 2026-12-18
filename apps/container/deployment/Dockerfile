@@ -17,6 +17,11 @@ RUN echo 'server { \
   root /usr/share/nginx/html; \
   index index.html; \
   resolver 127.0.0.11 valid=10s ipv6=off; \
+  gzip_static on; \
+  gzip on; \
+  gzip_vary on; \
+  gzip_min_length 1024; \
+  gzip_types text/html text/css application/json application/javascript image/svg+xml; \
   \
   location / { \
     try_files $uri $uri/ /index.html; \

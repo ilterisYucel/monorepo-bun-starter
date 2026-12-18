@@ -60,8 +60,13 @@ export function createTrendChart(host, cfg) {
     for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) h += `<line class="tc-grid tc-vgrid" x1="${x(t)}" x2="${x(t)}" y1="${M.t}" y2="${M.t + ih}"/><text class="tc-ax" x="${x(t)}" y="${H - 6}" text-anchor="middle">${hhmm(t)}</text>`;
     // limits
     for (const L of cfg.limits ?? []) h += `<line class="tc-limit ${L.cls ?? ''}" x1="${M.l}" x2="${W - M.r}" y1="${y(L.value)}" y2="${y(L.value)}"/><text class="tc-limt" x="${W - M.r - 4}" y="${y(L.value) - 4}" text-anchor="end">${L.label}</text>`;
-    // series
-    const vis = samples.filter(s => s.t >= t0 - 60 && s.t <= t1 + 60);
+    // series — son gerçek örnek 5 dk içindeyse t1'e (şimdi) taşı (LOCF canlı uç);
+    // daha eskiyse boşluk korunur (yanıltıcı düz çizgi çizilmez).
+    let vis = samples.filter(s => s.t >= t0 - 60 && s.t <= t1 + 60);
+    const lastSample = vis[vis.length - 1];
+    if (lastSample && t1 - lastSample.t > 0 && t1 - lastSample.t <= 300) {
+      vis = [...vis, { ...lastSample, t: t1 }];
+    }
     for (const s of cfg.series) {
       if (!vis.length) break;
       if (s.band) {

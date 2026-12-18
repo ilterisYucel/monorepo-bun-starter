@@ -1,6 +1,13 @@
 // Builds the single-file PMS/EMS console pages from the ES modules.
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
+import { gzipSync } from 'zlib';
+
+/** Statik dosyayı yazar + nginx `gzip_static` için `.gz` kopyasını üretir. */
+const writeStatic = (path, content) => {
+  writeFileSync(path, content);
+  writeFileSync(`${path}.gz`, gzipSync(content, { level: 9 }));
+};
 
 const r = await build({ entryPoints: ['demo/app.js'], bundle: true, write: false, format: 'iife', minify: true, target: 'es2020', logLevel: 'error' });
 const logo = k => 'data:image/png;base64,' + readFileSync(`demo/logo-${k.toLowerCase()}.png`).toString('base64');
@@ -9,8 +16,8 @@ let html = readFileSync('demo/index.html', 'utf8')
   .replace('<!--CSS-->', () => `<style>\n${css}\n</style>`)
   .replace('<!--JS-->', () => `<script>\n${r.outputFiles[0].text}\n</script>`);   // function form: no $-pattern expansion
 mkdirSync('dist', { recursive: true });
-writeFileSync('dist/gdpms-demo.html', html);
-writeFileSync('dist/index.html', html);
+writeStatic('dist/gdpms-demo.html', html);
+writeStatic('dist/index.html', html);
 console.log('ok', (html.length / 1024).toFixed(0) + ' KB');
 
 // Register catalogue + default mapping as JSON for the backend Device Service.
@@ -20,7 +27,7 @@ const map = await import('./src/registers/default-mapping.js');
 const hv = await import('./src/registers/hvac-mc90.js');
 const ax = await import('./src/registers/aux-devices.js');
 const vc = await import('./src/registers/vendor-catalog.js');
-writeFileSync('dist/registers.json', JSON.stringify({
+writeStatic('dist/registers.json', JSON.stringify({
   bsc: { device: reg.BSC_DEVICE, registers: reg.BSC_REGISTERS, rack: { base: reg.BSC_RACK_BASE, stride: reg.BSC_RACK_STRIDE, registers: reg.BSC_RACK_REGISTERS }, commands: reg.BSC_COMMAND, pollPlan: reg.BSC_POLL_PLAN },
   pcs: { device: pcs.PCS_DEVICE, registers: pcs.PCS_REGISTERS, faultBits: pcs.PCS_FAULT_BITS, pollPlan: pcs.PCS_POLL_PLAN },
   hvac: { device: hv.HVAC_DEVICE, registers: hv.HVAC_REGISTERS, alarms: hv.HVAC_ALARMS, pollPlan: hv.HVAC_POLL_PLAN, powerEstimate: hv.HVAC_POWER },

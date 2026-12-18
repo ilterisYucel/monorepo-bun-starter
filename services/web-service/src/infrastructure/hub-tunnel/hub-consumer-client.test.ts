@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { gzipSync } from "node:zlib";
 import { HubConsumerClient, HubConsumerError } from "./hub-consumer-client";
 
 function jsonResponse(data: unknown, ok = true, status = 200): Response {
@@ -69,6 +70,27 @@ describe("HubConsumerClient — erişim zaman aşımı (stream slotu sızıntıs
     await expect(
       client.access({ peerId: "container-1", serviceId: "container-api", path: "/api/health" }),
     ).rejects.toThrow("access aborted");
+  });
+
+  it("access gzip yanıt gövdesini açar + Accept-Encoding gönderir", async () => {
+    const payload = { telemetries: [{ name: "BSC SOC", value: 55 }] };
+    let seenHeaders: Record<string, string> | undefined;
+    const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seenHeaders = init?.headers as Record<string, string>;
+      return new Response(gzipSync(JSON.stringify(payload)), {
+        status: 200,
+        headers: { "content-encoding": "gzip", "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+    const client = new HubConsumerClient({ baseUrl: "http://hub:5003", token: "ct", fetchImpl });
+    const response = await client.access({
+      peerId: "container-1",
+      serviceId: "container-api",
+      path: "/api/unified/telemetry/latest-per-name",
+    });
+    expect(seenHeaders?.["accept-encoding"]).toBe("gzip, br");
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(await response.json()).toEqual(payload);
   });
 
   it("access isteği AbortSignal taşır (varsayılan 90 sn)", async () => {
