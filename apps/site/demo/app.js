@@ -329,7 +329,6 @@ function renderDetail(s) {
     <div><h4>Rack temperatures · max pack °C</h4><div class="racks">
       ${u.banks.map(b => `<div class="row" style="--n:${b.racks.length}"><span>${b.id}</span>${b.racks.map((t, r) => `<span class="rc ${rackSeverity(t, L) ? 'sev-' + rackSeverity(t, L) : ''}" style="background:${tempFill(t, L)}">${rv(f(t), RS.rack(u.n, b.id, r + 1, 'rack.tmax'))}</span>`).join('')}</div>`).join('')}
       <div class="cap"><span>Rack 1</span><span>Band ${L.tempMin}–${L.tempMax} °C · above red, below blue</span><span>Rack ${TOPO.unit.racksPerBank}</span></div></div></div>
-    <div class="tunrow"><button type="button" class="btn sm tunbtn" data-tunnel="BESS#${u.n}" title="Open this container's EMS console through the tunnel (one console at a time)">⇄ Open container console</button></div>
     <p class="dsub">Calibration: last ${f(u.cal.daysSince, 0)} days ago · ${u.cal.status === 'running' ? esc(u.cal.step) : u.cal.request ? 'requested – ' + esc(u.cal.request) : `next due in ${f(Math.max(0, u.cal.dueIn), 1)} days`}</p>`);
 }
 function exportLogCsv() {   // Event & Fault › Export event log CSV: every PMS and plant event (not the Site layout filter)

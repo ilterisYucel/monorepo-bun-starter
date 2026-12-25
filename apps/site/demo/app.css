@@ -1226,4 +1226,3 @@ fieldset.man{border:0;margin:0;padding:0;min-width:0} fieldset.man[disabled]{opa
 .tun-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line2); border-top-color: var(--fg); animation: tunspin 0.9s linear infinite; }
 @keyframes tunspin { to { transform: rotate(360deg); } }
 body.tun-open { overflow: hidden; }
-.tunrow { margin-top: 10px; }
