@@ -1226,3 +1226,15 @@ fieldset.man{border:0;margin:0;padding:0;min-width:0} fieldset.man[disabled]{opa
 .tun-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line2); border-top-color: var(--fg); animation: tunspin 0.9s linear infinite; }
 @keyframes tunspin { to { transform: rotate(360deg); } }
 body.tun-open { overflow: hidden; }
+/* ═══ Üst bar (2026-12-25): 1. satır marka · sekmeler · kullanıcı/rol · saat — 2. satır saha durumu + görünüm araçları ═══ */
+.top .tabs{flex:1 1 0}
+.top{column-gap:10px}
+.top .tabs button{padding:7px 6px;font-size:13px}
+.top .r{gap:8px}
+.top .r .clock{font-size:13.5px}
+.top .r{flex:0 0 auto;flex-wrap:nowrap}
+.top .row2{display:flex;flex-basis:100%;align-items:center;gap:6px 18px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:7px;font-size:12.5px;color:var(--muted)}
+.top .row2 .topstat{border-top:0;padding-top:0;flex-basis:auto}
+body.inproj .top .row2 .topstat,body.compact .top .row2 .topstat{display:contents}
+.top .row2 .tools{order:1;margin-left:auto;display:flex;align-items:center;gap:10px}
+.top .row2 .topstat .es-btn{order:2;margin-left:0}

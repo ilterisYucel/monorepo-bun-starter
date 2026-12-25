@@ -18,17 +18,21 @@
       <button type="button" role="tab" data-view="hist">History &amp; Data</button>
     </nav>
     <div class="r">
-      <span class="seg sm chk" role="group" aria-label="Register source on values" id="regSeg">
-        <small>Source</small><button type="button" data-regt="tip" aria-pressed="false" title="Hover a value: register, device, TimescaleDB path"><i class="ck"></i>Tooltip</button><button type="button" data-regt="inline" aria-pressed="false" title="Show the register next to each value"><i class="ck"></i>Inline</button>
-      </span>
-      <span class="seg sm" role="group" aria-label="Theme" id="themeSeg">
-        <button type="button" data-theme-set="light" aria-pressed="false" title="Light"><!--sun-->Light</button><button type="button" data-theme-set="dark" aria-pressed="false" title="Dark"><!--moon-->Dark</button>
-      </span>
-      <span class="demo">Demo data</span>
       <span class="userchip" id="userChip" title="Signed-in user – every command is logged with this name"><span class="uc-ic" aria-hidden="true"></span><b id="userName">—</b><button type="button" class="link" id="usrBtn" hidden>Users</button><button type="button" class="link" data-signout>Sign out</button></span>
       <span class="clock num" id="clock">14:32:10</span><small class="tz" id="tz"></small>
     </div>
-    <div class="topstat" id="topStat" aria-label="Site status (compact)"></div>
+    <!-- 2. satır: saha durumu + görünüm araçları (Source yalnız Developer rolünde görünür) -->
+    <div class="row2">
+      <div class="topstat" id="topStat" aria-label="Site status (compact)"></div>
+      <div class="tools">
+        <span class="seg sm chk" role="group" aria-label="Register source on values" id="regSeg" hidden>
+          <small>Source</small><button type="button" data-regt="tip" aria-pressed="false" title="Hover a value: register, device, TimescaleDB path"><i class="ck"></i>Tooltip</button><button type="button" data-regt="inline" aria-pressed="false" title="Show the register next to each value"><i class="ck"></i>Inline</button>
+        </span>
+        <span class="seg sm" role="group" aria-label="Theme" id="themeSeg">
+          <button type="button" data-theme-set="light" aria-pressed="false" title="Light"><!--sun-->Light</button><button type="button" data-theme-set="dark" aria-pressed="false" title="Dark"><!--moon-->Dark</button>
+        </span>
+      </div>
+    </div>
   </header>
 
   <div class="regbar" id="regBar" role="note"><b>Register view</b><span class="k-reg">register · device · address · FC · name</span><span class="k-calc">PMS calculation ← registers used</span><span class="k-nomap">device known · register map not supplied</span><span class="k-model">simulation / configuration only</span><span>hover any marked value for the full source card</span></div>

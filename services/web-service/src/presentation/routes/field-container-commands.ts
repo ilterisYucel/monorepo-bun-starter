@@ -75,7 +75,7 @@ function authorize(
   }
   const user = (request as unknown as { user?: User }).user;
   if (!user) return undefined;
-  if (user.role !== "admin" && user.role !== "teknik") return undefined;
+  if (user.role !== "admin" && user.role !== "teknik" && user.role !== "developer") return undefined;
   return user;
 }
 

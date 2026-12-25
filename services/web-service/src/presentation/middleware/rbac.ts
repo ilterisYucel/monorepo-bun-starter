@@ -22,9 +22,10 @@ interface RoutePermission {
 }
 
 const ROUTE_PERMISSIONS: RoutePermission[] = [
-  { path: "/api/auth/users", methods: ["*"], roles: ["admin"] },
+  // 2026-12-25: developer = admin + geliştirici araçları (admin yetkilerinin tamamı).
+  { path: "/api/auth/users", methods: ["*"], roles: ["admin", "developer"] },
   // T1.4: komut çalıştırma admin/teknik ile sınırlandı (önceden korumasızdı)
-  { path: "/api/commands", methods: ["*"], roles: ["admin", "teknik"] },
+  { path: "/api/commands", methods: ["*"], roles: ["admin", "teknik", "developer"] },
   // Faz 3 T3.3: oturum açma (POST /:fid/containers/:cid/session) — 2026-08-30
   // birebir tünel eşlemesi: TÜM roller oturum açabilir (guest/developer dahil);
   // kayıt (register) route'u kendi içinde admin/boss kontrolü yapar (T1.2)
@@ -33,11 +34,11 @@ const ROUTE_PERMISSIONS: RoutePermission[] = [
   // modeli — FIELD_ID env + açılış seed'i); çok saha yönetimi boss uygulamasına
   // taşınacak. GET satırı KALIR: /api/fields/* veri uçlarının (summary,
   // containers, telemetry) rol korumasını prefix eşleşmesiyle o sağlar.
-  // 2026-08-30: guest/developer saha verisini SALT-OKUNUR görür (dashboard).
+  // 2026-08-30: guest saha verisini SALT-OKUNUR görür (dashboard); developer tam yetkili.
   { path: "/api/fields", methods: ["GET"], roles: ["admin", "teknik", "boss", "guest", "developer"] },
   { path: "/api/data/", methods: ["*"], roles: ["admin", "teknik", "guest", "boss", "developer"] },
   // Faz 5 (boss): bildirim akışı salt-okunur — admin/boss.
-  { path: "/api/notifications", methods: ["GET"], roles: ["admin", "boss"] },
+  { path: "/api/notifications", methods: ["GET"], roles: ["admin", "boss", "developer"] },
 ];
 
 const PUBLIC_PREFIXES = [

@@ -423,5 +423,24 @@ export function seedUsers(): SeedUser[] {
       // şifre değişimi guest için uygulanmaz (guard + rbac istisnası).
       mustChangePassword: false,
     },
+    // 2026-12-25: developer = admin yetkileri + geliştirici araçları. OPSİYONEL:
+    // yalnız SEED_DEVELOPER_PASSWORD (>=8 karakter) verilirse seed edilir — env
+    // yoksa hiçbir tier'da developer hesabı açılmaz (fail-fast YOK, hesap yok).
+    // PMS'te şifre değişim ekranı olmadığından zorunlu değişim istenmez.
+    ...developerSeed(process.env.SEED_DEVELOPER_PASSWORD),
+  ];
+}
+
+/** Sorgu — SEED_DEVELOPER_PASSWORD geçerliyse (>=8) developer seed'i, değilse boş liste. */
+export function developerSeed(password: string | undefined): SeedUser[] {
+  if (password === undefined || password.length < 8) return [];
+  return [
+    {
+      username: "developer",
+      password,
+      role: "developer",
+      name: "Gelistirici",
+      mustChangePassword: false,
+    },
   ];
 }

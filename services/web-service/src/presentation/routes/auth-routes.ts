@@ -119,7 +119,7 @@ export async function makeAuthRoutes(
       return reply.status(404).send({ error: "MFA desteklenmiyor" });
     }
     const actor = (request as unknown as { user: User }).user;
-    if (actor.role !== "admin") {
+    if (actor.role !== "admin" && actor.role !== "developer") {
       return reply.status(403).send({ error: "Bu islem icin yetkiniz yok" });
     }
     const body = request.body as { userId?: unknown } | undefined;

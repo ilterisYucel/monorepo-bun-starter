@@ -97,7 +97,7 @@ export async function alarmRoutes(
 
   fastify.post("/alarms/resolve", async (request, reply) => {
     const user = (request as unknown as { user: User }).user;
-    if (user.role !== "admin" && user.role !== "teknik") {
+    if (user.role !== "admin" && user.role !== "teknik" && user.role !== "developer") {
       return reply
         .status(403)
         .send({ error: "Alarm cozme yetkiniz yok" });
@@ -174,7 +174,7 @@ export async function alarmRoutes(
   // T-5: operatör teyidi (ack) — kim/ne zaman; idempotent (ilk ack korunur).
   fastify.post("/alarms/ack", async (request, reply) => {
     const user = (request as unknown as { user: User }).user;
-    if (user.role !== "admin" && user.role !== "teknik") {
+    if (user.role !== "admin" && user.role !== "teknik" && user.role !== "developer") {
       return reply.status(403).send({ error: "Alarm teyidi icin yetkiniz yok" });
     }
     const { deviceId, alarmName } = request.body as {

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { ConfigLoader, EnvSource, ALL_CONFIG_DEFINITIONS } from "@gd-monorepo/shared-utils";
-import { authConfig, seedUsers, siteFieldConfig, mfaRequiredRoles } from "./default";
+import { authConfig, seedUsers, developerSeed, siteFieldConfig, mfaRequiredRoles } from "./default";
 
 /**
  * default.ts T1.6 + T2.3 sözleşmesi:
@@ -173,5 +173,22 @@ describe("mfaRequiredRoles (MFA_ENABLED flag)", () => {
   it("container tier her zaman []", () => {
     const loader = makeLoader({ SERVICE_TIER: "container" });
     expect(mfaRequiredRoles(loader, "container")).toEqual([]);
+  });
+});
+
+describe("developerSeed (2026-12-25 — opsiyonel developer hesabı)", () => {
+  it("şifre yoksa developer hesabı seed edilmez", () => {
+    expect(developerSeed(undefined)).toEqual([]);
+  });
+
+  it("8 karakterden kısa şifre reddedilir (hesap açılmaz)", () => {
+    expect(developerSeed("kisa")).toEqual([]);
+  });
+
+  it("geçerli şifreyle developer rolünde, zorunlu değişimsiz tek hesap döner", () => {
+    const seeds = developerSeed("gelistirici-1");
+    expect(seeds).toHaveLength(1);
+    expect(seeds[0]).toMatchObject({ username: "developer", role: "developer", mustChangePassword: false });
+    expect(seeds[0].password).toBe("gelistirici-1");
   });
 });

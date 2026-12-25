@@ -14,6 +14,8 @@ import type { User, Role } from "@gd-monorepo/shared-types";
  * - 2026-08-30 ROL GÜNCELLEMESİ: `developer` rolü eklendi (guest benzeri
  *   salt-okunur); guest/developer /api/fields GET + /api/data görür;
  *   komut/kullanıcı yönetimi KAPALI kalır.
+ * - 2026-12-25: developer = admin + geliştirici araçları — komut ve kullanıcı
+ *   yönetimi AÇIK (admin'in her izni developer'da da vardır).
  * - 2026-08-28: saha registry mutasyonları field stack'ten kaldırıldı —
  *   /api/fields POST/PUT/DELETE + /api/admin/fields izin satırları silindi;
  *   GET satırı /api/fields/* veri uçlarının korumasını taşımaya devam eder.
@@ -154,7 +156,7 @@ describe("rbac karakterizasyon (mevcut davranış) @nis2-security", () => {
     }
   });
 
-  it("2026-08-30: developer /api/commands için KAPALI (403) — salt-okunur rol", async () => {
+  it("2026-12-25: developer /api/commands için AÇIK — admin yetkilerinin tamamı", async () => {
     const app = await buildApp(makeTokens(makeUser("developer")));
     const res = await app.inject({
       method: "POST",
@@ -162,17 +164,17 @@ describe("rbac karakterizasyon (mevcut davranış) @nis2-security", () => {
       headers: { authorization: "Bearer t" },
       payload: {},
     });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(200);
   });
 
-  it("2026-08-30: developer /api/auth/users için KAPALI (403)", async () => {
+  it("2026-12-25: developer /api/auth/users için AÇIK (kullanıcı yönetimi)", async () => {
     const app = await buildApp(makeTokens(makeUser("developer")));
     const res = await app.inject({
       method: "GET",
       url: "/api/auth/users",
       headers: { authorization: "Bearer t" },
     });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(200);
   });
 
   it("T1.4: /api/commands guest için KAPALI (403) — delik kapatıldı", async () => {

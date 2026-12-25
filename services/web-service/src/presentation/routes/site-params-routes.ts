@@ -31,7 +31,7 @@ export async function siteParamsRoutes(
 
   fastify.put("/params", async (request, reply) => {
     const user = (request as unknown as { user: User }).user;
-    if (user.role !== "admin" && user.role !== "teknik") {
+    if (user.role !== "admin" && user.role !== "teknik" && user.role !== "developer") {
       return reply.status(403).send({ error: "Site parametreleri icin yetkiniz yok" });
     }
     const normalized = normalizeParams(request.body);

@@ -77,7 +77,7 @@ function replyFor(
 /** Tanım YÖNETİMİ yetkisi — yalnız admin (Bearer); teknik/iç token YOK (§11.2). */
 function authorizeAdmin(request: FastifyRequest): User | undefined {
   const user = (request as unknown as { user?: User }).user;
-  if (!user || user.role !== "admin") return undefined;
+  if (!user || (user.role !== "admin" && user.role !== "developer")) return undefined;
   return user;
 }
 

@@ -33,10 +33,10 @@ function getUserFieldIds(user: User): string[] {
 }
 
 function userCanAccessField(user: User, fieldId: string): boolean {
-  if (user.role === "admin" || user.role === "boss") return true;
-  // 2026-08-30: guest/developer saha verisini salt-okunur görür (dashboard) —
+  if (user.role === "admin" || user.role === "developer" || user.role === "boss") return true;
+  // 2026-08-30: guest saha verisini salt-okunur görür (dashboard) —
   // fieldIds kısıtı YALNIZ teknik içindir.
-  if (user.role === "guest" || user.role === "developer") return true;
+  if (user.role === "guest") return true;
   const fieldIds = getUserFieldIds(user);
   // T1.3 tamiri: boş fieldIds = HİÇBİR saha (eski davranış: boş = tüm sahalar)
   return fieldIds.includes(fieldId);

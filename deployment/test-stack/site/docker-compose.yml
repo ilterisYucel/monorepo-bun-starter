@@ -230,6 +230,8 @@ services:
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD zorunlu (>=8 karakter)}
       SEED_BOSS_PASSWORD: ${SEED_BOSS_PASSWORD:?SEED_BOSS_PASSWORD zorunlu (>=8 karakter)}
       SEED_GUEST_PASSWORD: ${SEED_GUEST_PASSWORD:?SEED_GUEST_PASSWORD zorunlu (>=8 karakter)}
+      # Opsiyonel: verilirse "developer" hesabı seed edilir (admin + geliştirici araçları).
+      SEED_DEVELOPER_PASSWORD: ${SEED_DEVELOPER_PASSWORD:-}
       REDIS_HOST: site-redis
       REDIS_PORT: 6379
       POSTGRES_HOST: site-timescaledb

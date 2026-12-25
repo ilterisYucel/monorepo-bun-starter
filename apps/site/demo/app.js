@@ -41,9 +41,10 @@ const store = { get(k, d) { try { const v = localStorage.getItem('gdpms.' + k); 
 
 /* ════════ portfolio: one plant per project; the console works on the ACTIVE project + BESS MV station ════════ */
 /* ════════ access control: roles, permissions, sign-in ════════ */
-const ROLES = ['Viewer', 'Operator', 'Engineer', 'Admin'];const PERMS = { Viewer: ['view'], Operator: ['view', 'operate'], Engineer: ['view', 'operate', 'configure'], Admin: ['view', 'operate', 'configure', 'users'] };
-const PERM_TXT = { view: 'See all screens, trends, faults and the event log', operate: 'Maneuvers, E-stop, MV switching, acknowledge / resolve faults', configure: 'Advanced Operations, market modes, rest time, fault simulation', users: 'Users & roles' };
-const DEFAULT_USERS = [{ name: 'admin', role: 'Admin' }, { name: 'engineer', role: 'Engineer' }, { name: 'operator', role: 'Operator' }, { name: 'viewer', role: 'Viewer' }];
+/* Developer = Admin + geliştirici araçları (register kaynağı Tooltip/Inline, konteyner konsolu tüneli). */
+const ROLES = ['Viewer', 'Operator', 'Engineer', 'Admin', 'Developer'];const PERMS = { Viewer: ['view'], Operator: ['view', 'operate'], Engineer: ['view', 'operate', 'configure'], Admin: ['view', 'operate', 'configure', 'users'], Developer: ['view', 'operate', 'configure', 'users', 'develop'] };
+const PERM_TXT = { view: 'See all screens, trends, faults and the event log', operate: 'Maneuvers, E-stop, MV switching, acknowledge / resolve faults', configure: 'Advanced Operations, market modes, rest time, fault simulation', users: 'Users & roles', develop: 'Developer tools: register source (Tooltip / Inline), container console through the tunnel' };
+const DEFAULT_USERS = [{ name: 'developer', role: 'Developer' }, { name: 'admin', role: 'Admin' },{ name: 'engineer', role: 'Engineer' }, { name: 'operator', role: 'Operator' }, { name: 'viewer', role: 'Viewer' }];
 let USERS = (u => (Array.isArray(u) && u.length && u.every(x => x && x.name && ROLES.includes(x.role)) ? u : DEFAULT_USERS))(store.get('users', null));
 let USER = { name: '—', role: 'Viewer' };   // nobody signed in until the sign-in dialog is completed
 const can = p => (PERMS[USER.role] ?? []).includes(p);
@@ -117,8 +118,8 @@ function annotateSvgs() {
   document.querySelectorAll('#mimic text[id]:not([data-rsk]), #bxSvg text[id]:not([data-rsk]), #poSvg text[id]:not([data-rsk]), #srcSvg text[id]:not([data-rsk])').forEach(t => { const x = srcForId(t.id); t.setAttribute('data-rsk', x ? RS.key(x) : ''); });
 }
 /** Values are always shown. Tooltip ✓ = hovering a value shows its source card · Inline ✓ = the register is printed next to each value. */
-function applyReg(o) {
-  ui.regTip = !!o.tip; ui.regInline = !!o.inline; ui.reg = ui.regTip; store.set('regsrc', { tip: ui.regTip, inline: ui.regInline });
+function applyReg(o, persist = true) {   // persist=false: rol değişiminde zorla kapatma/geri yükleme — kayıtlı tercih korunur
+  ui.regTip = !!o.tip; ui.regInline = !!o.inline; ui.reg = ui.regTip; if (persist) store.set('regsrc', { tip: ui.regTip, inline: ui.regInline });
   document.body.classList.toggle('regmode', ui.regTip || ui.regInline); document.body.classList.toggle('regtip', ui.regTip); document.body.classList.toggle('reginline', ui.regInline);
   document.querySelectorAll('[data-regt]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.regt === 'tip' ? ui.regTip : ui.regInline)));
   if (ui.regTip || ui.regInline) annotateSvgs();
@@ -150,7 +151,7 @@ applyTheme(store.get('theme', null) || (matchMedia('(prefers-color-scheme: dark)
 /* ════════ mimic + charts ════════ */
 const gate = createManualGate({ esc: v => esc(v), onChange: (k, on, what) => { sim.note('maint', `${what}: ${on ? 'operate manually – automatic mode off, under user control' : 'back to automatic mode'}`); render(); } });
 const gated = key => (gate.on(key) ? '' : `disabled title='${GATE_TITLE}'`);
-const devices = createDevicesView({ $, sim, gate });
+const devices = createDevicesView({ $, sim, gate, dev: () => can('develop') });
 const market = createMarketView({ $ });
 const hist = createHistoryView({ $, fmtT: t => `${dmy(t)} ${hhmm(t)}`, project: () => A.plant?.P?.id ?? 'GD',
   pcsFam: () => (TOPO.unit.pcsType === 'pe-bci' ? 'pe' : 'pcs'), mvId: () => TOPO.mvDeviceId ?? 'DEMO-MV-1' });
@@ -210,6 +211,9 @@ function renderTop(s) {
   $('userName').textContent = `${USER.name} · ${USER.role}`;
   document.body.classList.toggle('ro', !can('operate')); document.body.classList.toggle('inproj', ui.page === 'project');
   $('usrBtn').hidden = !can('users');
+  /* Geliştirici araçları (Source Tooltip/Inline, tünel) yalnız Developer rolünde; diğer rollerde kaynak modu kapalı tutulur. */
+  const dev = can('develop');
+  if (ui.devOn !== dev) { ui.devOn = dev; $('regSeg').hidden = !dev; applyReg(dev ? store.get('regsrc', { tip: false, inline: false }) : { tip: false, inline: false }, false); }
   const inProj = ui.page === 'project';
   $('tabs').hidden = !inProj;
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-selected', inProj && b.dataset.view === ui.view));
@@ -1139,7 +1143,7 @@ async function onActivate(e) {
   if (gate.handle(T)) return;
   if (ui.view === 'hist' && T.closest('#vHist') && hist.click(T)) { render(); return; }
   const tun = T.closest('[data-tunnel]');
-  if (tun) { openTunnel(String(tun.dataset.tunnel ?? '').replace(/\D+/g, '')); return; }
+  if (tun) { if (!can('develop')) return; openTunnel(String(tun.dataset.tunnel ?? '').replace(/\D+/g, '')); return; }
   if (T.closest('#tunCloseBtn')) { closeTunnel(); return; }
   if (T.closest('[data-tun-cancel]')) { closeTunnel(); return; }
   const retry = T.closest('[data-tun-retry]');

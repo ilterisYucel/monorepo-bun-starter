@@ -47,7 +47,7 @@ export function parseTarget(t) {
   return m ? { kind: 'unit', n: +m[1], tab: m[2] ?? 'battery', bank: m[3] ?? (m[2] === 'pcs' ? 'A' : null) } : null;
 }
 
-export function createDevicesView({ $, sim, ems = false, gate = null }) {   // ems: container console – no tunnel / MV pages / duplicate controls; navigation is the equipment tree
+export function createDevicesView({ $, sim, ems = false, gate = null, dev = () => false }) {   // ems: container console – no tunnel / MV pages / duplicate controls; navigation is the equipment tree · dev(): Developer rolü (tünel butonu yalnız onda)
   const D = { sel: { kind: 'unit', n: 3, tab: 'battery', bank: null }, thBank: 'A', rack: null, pack: null };
   const chart = createTrendChart($('chTherm'), {
     title: 'Container · cell temperature, room air and ambient', unit: '°C', yMin: 5, yMax: 35, yTicks: [5, 10, 15, 20, 25, 30, 35], decimals: 1, height: 220,
@@ -168,7 +168,7 @@ export function createDevicesView({ $, sim, ems = false, gate = null }) {   // e
     const gk = 'elec:' + u.n, gOn = !gate || gate.on(gk), tb = D.sel.tab ?? 'battery';
     const op = tb === 'battery' ? `<span class="eop-g">${gate ? gate.html(gk, `BESS#${u.n} DC switches and rack contactors`) : ''}<button type="button" class="btn sm eop-btn" data-dlg="E${u.n}" ${gOn ? 'title="DC switches and rack contactors"' : 'disabled title=\'Switch "Manual operation" on first\''}>Operate · electrical</button></span>`
       : tb === 'hvac' && gate ? `<span class="eop-g">${gate.html('hvac:' + u.n, `BESS#${u.n} HVAC units`)}</span>` : '';
-    return `<div class="dh2"><div><h2>BESS#${u.n} ${tag(u.status.sev, u.status.text)}${cont ? ` <button type="button" class="btn sm tunbtn" data-tunnel="BESS#${u.n}" title="Open the battery container's EMS through the tunnel service">⇄ Use tunnel</button>` : ''}</h2><p class="dsub">Feeder ${u.feeder} · ${UN.container} · 2 galvanically separate DC systems × ${UN.racksPerBank} racks · ${UN.rackKWh} kWh/rack · ${f(UN.containerMWh * 1000, 0)} kWh · ${unitPcsText(UN)} · TR ${trText(UN)} ${UN.trRatio}</p></div>
+    return `<div class="dh2"><div><h2>BESS#${u.n} ${tag(u.status.sev, u.status.text)}${cont && dev() ? ` <button type="button" class="btn sm tunbtn" data-tunnel="BESS#${u.n}" title="Open the battery container's EMS through the tunnel service">⇄ Use tunnel</button>` : ''}</h2><p class="dsub">Feeder ${u.feeder} · ${UN.container} · 2 galvanically separate DC systems × ${UN.racksPerBank} racks · ${UN.rackKWh} kWh/rack · ${f(UN.containerMWh * 1000, 0)} kWh · ${unitPcsText(UN)} · TR ${trText(UN)} ${UN.trRatio}</p></div>
       <div class="ugs">${seg(CONT_TABS, 'Battery container', op)}${seg(PWR_TABS(u.n, u), 'Power conversion & MV')}</div></div>`;
   }
 

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { uiRole } from "./auth.js";
 
 describe("uiRole — backend rolü → UI rolü (SPEC K10)", () => {
-  it("admin ve developer → Admin", () => {
+  it("admin → Admin, developer → Developer (2026-12-25)", () => {
     expect(uiRole("admin")).toBe("Admin");
-    expect(uiRole("developer")).toBe("Admin");
+    expect(uiRole("developer")).toBe("Developer");
   });
 
   it("teknik → Engineer (komut + configure üst kümesi)", () => {

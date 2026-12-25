@@ -6,7 +6,7 @@ import { request, getToken, setToken } from "./api.js";
 
 const UI_BY_BACKEND_ROLE = {
   admin: "Admin",
-  developer: "Admin",
+  developer: "Developer",   // 2026-12-25: Admin yetkileri + geliştirici araçları (Source, tünel)
   teknik: "Engineer",
   boss: "Viewer",
   guest: "Viewer",
